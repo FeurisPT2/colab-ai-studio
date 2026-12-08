@@ -35,7 +35,7 @@ FLUX_COMPONENTS_REPO = "black-forest-labs/FLUX.1-schnell"  # @param {type:"strin
 TUNNEL_PROVIDER = "cloudflared"  # @param ["cloudflared", "ngrok", "none"]
 API_KEY = ""  # @param {type:"string"}
 USE_GDRIVE_CACHE = True  # @param {type:"boolean"}
-REPO_URL = ""  # @param {type:"string"}
+REPO_URL = "https://github.com/FeurisPT2/colab-ai-studio.git"  # @param {type:"string"}
 
 print(f"Đã cấu hình MODE={MODE} | MODEL={MODEL_SOURCE}")
 '''
@@ -51,12 +51,12 @@ IN_COLAB = "google.colab" in sys.modules or bool(os.environ.get("COLAB_RELEASE_T
 if not Path("app/main.py").exists():
     if not REPO_URL.strip():
         raise RuntimeError("Không tìm thấy thư mục app/ và REPO_URL đang để trống.")
-    if Path("NOTebok").exists():
-        os.chdir("NOTebok")
+    if Path("colab-ai-studio").exists():
+        os.chdir("colab-ai-studio")
         subprocess.run(["git", "pull"], check=True)
     else:
-        subprocess.run(["git", "clone", REPO_URL.strip(), "NOTebok"], check=True)
-        os.chdir("NOTebok")
+        subprocess.run(["git", "clone", REPO_URL.strip(), "colab-ai-studio"], check=True)
+        os.chdir("colab-ai-studio")
 
 if IN_COLAB and USE_GDRIVE_CACHE and not Path("/content/drive/MyDrive").exists():
     from google.colab import drive

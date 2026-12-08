@@ -1,4 +1,6 @@
-# Cloud AI Studio (`NOTebok`)
+# Colab AI Studio (`colab-ai-studio`)
+
+[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/FeurisPT2/colab-ai-studio/blob/main/launcher.ipynb)
 
 Notebook triển khai AI cá nhân trên Google Colab (T4/L4/A100), Kaggle, Lightning.ai, RunPod hoặc Linux CUDA local với **WebUI Darkroom Instrument** và **FastAPI Gateway chuẩn OpenAI**.
 
