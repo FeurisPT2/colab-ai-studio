@@ -93,3 +93,14 @@ def test_tunnel_manager_ngrok_error_does_not_leak_token(monkeypatch):
         assert False, "Expected RuntimeError"
     except RuntimeError as exc:
         assert secret not in str(exc)
+
+
+def test_sanitize_download_filename_and_ignore_patterns():
+    from app.platform_utils import DEFAULT_HF_IGNORE_PATTERNS, sanitize_download_filename
+
+    assert sanitize_download_filename("https://example.com/dl", 'attachment; filename="../../evil.safetensors"') == "evil.safetensors"
+    name1 = sanitize_download_filename("https://example.com/model?id=1", "")
+    name2 = sanitize_download_filename("https://example.com/model?id=2", "")
+    assert name1 != name2
+    assert "*.ckpt" in DEFAULT_HF_IGNORE_PATTERNS
+    assert "*.onnx" in DEFAULT_HF_IGNORE_PATTERNS

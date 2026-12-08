@@ -47,3 +47,12 @@ def test_launcher_notebook_colab_loop_and_hf_env():
     assert "HF_TOKEN" in cell3
     assert "asyncio.run" not in cell4
     assert "start_sync" in cell4
+
+
+def test_launcher_notebook_cell4_idempotent_cleanup():
+    nb_path = Path("launcher.ipynb")
+    data = json.loads(nb_path.read_text(encoding="utf-8"))
+    code_cells = [c for c in data["cells"] if c.get("cell_type") == "code"]
+    cell4 = "".join(code_cells[3]["source"])
+    assert 'globals().get("SERVER_PROC")' in cell4
+    assert 'globals().get("tunnel")' in cell4

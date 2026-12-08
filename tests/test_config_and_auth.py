@@ -51,3 +51,9 @@ def test_generate_and_redact_api_key():
     assert redact_secret(key).endswith(key[-4:])
     assert "sk-colab-" in redact_secret(key)
     assert key not in redact_secret(key)
+
+
+def test_redact_secret_short_custom_key():
+    assert redact_secret("12345678") == "********"
+    assert redact_secret("123456789") == "****6789"
+    assert redact_secret("customkey-12345") == "****2345"

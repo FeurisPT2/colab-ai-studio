@@ -191,7 +191,7 @@ def _decode_b64_image(data: str) -> Image.Image:
 
 
 def _build_scheduler(pipe: Any, sampler: str, family: ModelFamily) -> Any:
-    if family == "flux":
+    if family == "flux" or sampler == "FlowMatchEuler":
         return pipe.scheduler
     import diffusers  # type: ignore[import-not-found]
 
@@ -458,12 +458,15 @@ class ImageEngine(BaseEngine):
                 pipe.to("cuda")
 
         # Load configured LoRA adapters
+        lora_warnings: list[str] = []
         for lora in self.cfg.loras:
             path = self.cfg.resolved_lora_paths.get(lora.name, lora.source)
             try:
                 pipe.load_lora_weights(path, adapter_name=lora.name)
             except Exception as exc:
-                self._lora_runtime_warning = f"LoRA '{lora.name}' load warning: {exc}"
+                lora_warnings.append(f"LoRA '{lora.name}' load warning: {exc}")
+        if lora_warnings:
+            self._lora_runtime_warning = "; ".join(lora_warnings)
 
         self._base_pipe = pipe
         self._img2img_pipe = diffusers.AutoPipelineForImage2Image.from_pipe(pipe)

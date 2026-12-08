@@ -134,6 +134,22 @@ from app.tunnel import TunnelManager
 PORT = 8000
 LOG_FILE = Path("studio_server.log")
 
+# Dừng tiến trình server/tunnel cũ nếu chạy lại Cell 4 trong cùng phiên
+prev_tunnel = globals().get("tunnel")
+if prev_tunnel is not None:
+    try:
+        prev_tunnel.stop_sync()
+    except Exception:
+        pass
+
+prev_proc = globals().get("SERVER_PROC")
+if prev_proc is not None and prev_proc.poll() is None:
+    prev_proc.terminate()
+    try:
+        prev_proc.wait(timeout=5)
+    except Exception:
+        prev_proc.kill()
+
 with LOG_FILE.open("wb") as log_fh:
     SERVER_PROC = subprocess.Popen(
         [sys.executable, "-m", "uvicorn", "app.main:app", "--host", "127.0.0.1", "--port", str(PORT)],

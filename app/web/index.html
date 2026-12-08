@@ -152,6 +152,10 @@
             <input id="param-top-p" type="range" min="0.05" max="1" step="0.05" value="0.90" />
           </div>
           <div class="slider-field">
+            <label for="param-top-k"><span>Top K</span><span id="val-top-k" class="mono-val">40</span></label>
+            <input id="param-top-k" type="range" min="1" max="100" step="1" value="40" />
+          </div>
+          <div class="slider-field">
             <label for="param-max-tokens"><span>Max Tokens</span><span id="val-max-tokens" class="mono-val">2048</span></label>
             <input id="param-max-tokens" type="range" min="128" max="8192" step="128" value="2048" />
           </div>
@@ -159,6 +163,11 @@
             <label for="param-rep"><span>Repeat Penalty</span><span id="val-rep" class="mono-val">1.05</span></label>
             <input id="param-rep" type="range" min="1" max="1.5" step="0.05" value="1.05" />
           </div>
+        </div>
+
+        <div class="inspector-card hidden" id="text-lora-card">
+          <h3 class="card-heading">GGUF LoRA đang nạp</h3>
+          <div id="text-lora-list" class="lora-chips"></div>
         </div>
 
         <div class="inspector-card" id="unsloth-card">
@@ -184,10 +193,14 @@
           </div>
 
           <div id="img2img-controls" class="sub-panel hidden">
-            <label class="file-drop">
+            <label id="init-dropzone" class="file-drop">
               <input id="init-image-input" type="file" accept="image/*" hidden />
-              <span>Chọn ảnh gốc từ máy</span>
+              <span>Chọn hoặc kéo thả ảnh gốc vào đây</span>
             </label>
+            <div id="init-preview-wrap" class="init-preview-wrap hidden">
+              <img id="init-preview-img" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" alt="Ảnh gốc đầu vào" />
+              <button type="button" id="btn-clear-init-img" class="btn-ghost">Gỡ ảnh gốc</button>
+            </div>
             <div class="slider-field">
               <label for="param-strength"><span>Độ biến đổi (Strength)</span><span id="val-strength" class="mono-val">0.75</span></label>
               <input id="param-strength" type="range" min="0.05" max="1" step="0.05" value="0.75" />
@@ -228,18 +241,31 @@
               <option value="Euler">Euler</option>
               <option value="DDIM">DDIM</option>
               <option value="UniPC">UniPC</option>
+              <option value="FlowMatchEuler">FlowMatchEuler (Flux)</option>
             </select>
           </label>
           <label class="select-field">
             <span>Kích thước</span>
             <select id="param-size">
               <option value="1024x1024">1024 × 1024 (1:1)</option>
+              <option value="1152x896">1152 × 896 (4:3)</option>
               <option value="1280x720">1280 × 720 (16:9)</option>
               <option value="720x1280">720 × 1280 (9:16)</option>
               <option value="896x1152">896 × 1152 (3:4)</option>
               <option value="512x512">512 × 512 (Nhanh)</option>
+              <option value="custom">Tùy chỉnh (WxH)</option>
             </select>
           </label>
+          <div id="custom-size-row" class="grid-2-inputs hidden">
+            <label class="num-field">
+              <span>Rộng (W)</span>
+              <input id="param-custom-w" type="number" min="256" max="2048" step="64" value="1024" />
+            </label>
+            <label class="num-field">
+              <span>Cao (H)</span>
+              <input id="param-custom-h" type="number" min="256" max="2048" step="64" value="1024" />
+            </label>
+          </div>
           <div class="slider-field">
             <label for="param-steps"><span>Steps</span><span id="val-steps" class="mono-val">24</span></label>
             <input id="param-steps" type="range" min="1" max="60" step="1" value="24" />

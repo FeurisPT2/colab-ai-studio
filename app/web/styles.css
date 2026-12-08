@@ -314,6 +314,63 @@ html, body {
   gap: 10px;
 }
 
+.composer-row textarea {
+  flex: 1;
+  min-width: 0;
+}
+
+.msg-user-wrap {
+  align-self: flex-end;
+  max-width: 85%;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+}
+
+.msg-user-wrap .msg-user {
+  max-width: 100%;
+}
+
+.lora-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.lora-chip {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 12px;
+  padding: 4px 9px;
+  border-radius: 6px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  color: var(--accent);
+}
+
+.init-preview-wrap {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--panel);
+}
+
+.init-preview-wrap img {
+  height: 44px;
+  width: 44px;
+  object-fit: cover;
+  border-radius: 6px;
+}
+
+.file-drop.drag-over {
+  border-color: var(--accent);
+  background: rgba(56, 189, 248, 0.08);
+}
+
 .composer-btns {
   display: flex;
   gap: 8px;
@@ -622,6 +679,8 @@ textarea:focus, input:focus, select:focus, button:focus-visible {
   height: auto;
   display: block;
   cursor: crosshair;
+  background-size: cover;
+  background-position: center;
 }
 
 .lora-list {
@@ -781,6 +840,17 @@ textarea:focus, input:focus, select:focus, button:focus-visible {
   .image-dock {
     flex-direction: column;
     align-items: stretch;
+  }
+}
+
+@media (max-width: 640px) {
+  .composer-row {
+    flex-wrap: wrap;
+  }
+
+  .composer-btns {
+    width: 100%;
+    justify-content: flex-end;
   }
 }
 

@@ -116,6 +116,8 @@ def redact_secret(value: str) -> str:
         return "*" * len(value)
     if value.startswith("sk-colab-") and len(value) > 15:
         return f"sk-colab-****{value[-4:]}"
+    if len(value) <= 15:
+        return f"****{value[-4:]}"
     return f"{value[:4]}****{value[-4:]}"
 
 

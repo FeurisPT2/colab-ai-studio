@@ -163,7 +163,7 @@ def create_app(
         eng: BaseEngine = request.app.state.engine
         cur_key: str = request.app.state.api_key
         base = _resolve_public_base_url(request, request.app.state.public_url)
-        gpu = probe_gpu()
+        gpu = await asyncio.to_thread(probe_gpu)
         eng_stats = await eng.stats()
         return {
             "mode": cur_cfg.mode,
@@ -183,7 +183,7 @@ def create_app(
 
     @app.get("/api/system/stats")
     async def system_stats(request: Request, _auth: AuthDep) -> dict[str, Any]:
-        gpu = probe_gpu()
+        gpu = await asyncio.to_thread(probe_gpu)
         eng_stats = await request.app.state.engine.stats()
         return {"gpu": gpu.model_dump(), "engine": eng_stats}
 

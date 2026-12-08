@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import ctypes
 import fnmatch
+import hashlib
 import os
 import re
 import subprocess
@@ -19,6 +20,14 @@ from app.config import RuntimeConfig
 
 PlatformName = Literal["colab", "kaggle", "lightning", "runpod", "local"]
 SECRET_KEYS = ("HF_TOKEN", "CIVITAI_API_KEY", "NGROK_AUTHTOKEN")
+DEFAULT_HF_IGNORE_PATTERNS = [
+    "*.ckpt",
+    "*.onnx",
+    "*.onnx_data",
+    "*.msgpack",
+    "*.h5",
+    "*.pb",
+]
 
 
 class GpuInfo(BaseModel):
@@ -243,13 +252,32 @@ def build_download_spec(
     return {"kind": "hf_repo", "repo_id": repo_id, "headers": headers}
 
 
+def sanitize_download_filename(
+    url: str,
+    content_disposition: str = "",
+    default_name: str = "asset.bin",
+) -> str:
+    """Derive a safe local filename from Content-Disposition or URL with hash disambiguation."""
+    match = re.search(r'filename="?([^";]+)"?', content_disposition or "")
+    if match:
+        safe_name = Path(match.group(1).strip().replace("\\", "/")).name
+        if safe_name and safe_name not in (".", ".."):
+            return safe_name
+
+    url_path = Path(url.split("?")[0].rstrip("/")).name
+    base_name = url_path if url_path else default_name
+    url_hash = hashlib.sha256(url.encode("utf-8")).hexdigest()[:8]
+    stem = Path(base_name).stem or "asset"
+    suffix = Path(base_name).suffix
+    return f"{stem}_{url_hash}{suffix}"
+
+
 def _download_url(url: str, dest_dir: Path, headers: Mapping[str, str], default_name: str) -> Path:
     dest_dir.mkdir(parents=True, exist_ok=True)
     with httpx.stream("GET", url, headers=dict(headers), follow_redirects=True, timeout=120.0) as resp:
         resp.raise_for_status()
         disposition = resp.headers.get("content-disposition", "")
-        match = re.search(r'filename="?([^";]+)"?', disposition)
-        filename = match.group(1) if match else (Path(url.split("?")[0]).name or default_name)
+        filename = sanitize_download_filename(url, disposition, default_name)
         target = dest_dir / filename
         if target.exists() and target.stat().st_size > 0:
             return target
@@ -309,6 +337,7 @@ def _resolve_single_asset(
         repo_id=spec["repo_id"],
         cache_dir=str(cache_dir / "hf"),
         token=token,
+        ignore_patterns=DEFAULT_HF_IGNORE_PATTERNS,
     )
     return str(local_dir)
 

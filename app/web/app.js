@@ -77,6 +77,14 @@
     img2imgControls: document.getElementById('img2img-controls'),
     inpaintControls: document.getElementById('inpaint-controls'),
     initImageInput: document.getElementById('init-image-input'),
+    initDropzone: document.getElementById('init-dropzone'),
+    initPreviewWrap: document.getElementById('init-preview-wrap'),
+    initPreviewImg: document.getElementById('init-preview-img'),
+    btnClearInitImg: document.getElementById('btn-clear-init-img'),
+    paramSize: document.getElementById('param-size'),
+    customSizeRow: document.getElementById('custom-size-row'),
+    textLoraCard: document.getElementById('text-lora-card'),
+    textLoraList: document.getElementById('text-lora-list'),
     loraWarningBanner: document.getElementById('lora-warning-banner'),
     loraSlidersList: document.getElementById('lora-sliders-list'),
     maskCanvas: document.getElementById('maskCanvas'),
@@ -235,12 +243,30 @@
     });
   }
 
+  function setInitImage(dataUrl) {
+    state.initImageB64 = dataUrl || '';
+    if (state.initImageB64) {
+      els.initPreviewImg.src = state.initImageB64;
+      els.initPreviewWrap.classList.remove('hidden');
+      els.maskCanvas.style.backgroundImage = `url(${state.initImageB64})`;
+    } else {
+      els.initPreviewWrap.classList.add('hidden');
+      els.maskCanvas.style.backgroundImage = 'none';
+    }
+  }
+
+  function loadInitFile(file) {
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => setInitImage(String(reader.result || ''));
+    reader.readAsDataURL(file);
+  }
+
   function initMaskCanvas() {
     const canvas = els.maskCanvas;
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
-    ctx.fillStyle = '#000000';
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
 
     const drawAt = (e) => {
       if (!state.maskDrawing) return;
@@ -248,10 +274,18 @@
       const x = ((e.clientX - rect.left) / rect.width) * canvas.width;
       const y = ((e.clientY - rect.top) / rect.height) * canvas.height;
       const size = parseInt(document.getElementById('param-brush').value, 10) || 24;
-      ctx.fillStyle = state.maskTool === 'brush' ? '#FFFFFF' : '#000000';
+      ctx.save();
+      if (state.maskTool === 'brush') {
+        ctx.globalCompositeOperation = 'source-over';
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
+      } else {
+        ctx.globalCompositeOperation = 'destination-out';
+        ctx.fillStyle = 'rgba(0, 0, 0, 1)';
+      }
       ctx.beginPath();
       ctx.arc(x, y, size / 2, 0, Math.PI * 2);
       ctx.fill();
+      ctx.restore();
     };
 
     canvas.addEventListener('pointerdown', (e) => {
@@ -314,7 +348,7 @@
       const blob = await (await fetch(objUrl)).blob();
       const reader = new FileReader();
       reader.onload = () => {
-        state.initImageB64 = String(reader.result || '');
+        setInitImage(String(reader.result || ''));
         selectImageTask('img2img');
       };
       reader.readAsDataURL(blob);
@@ -378,10 +412,12 @@
           { type: 'image_url', image_url: { url: state.visionDataUrl } },
         ];
       }
+      const msgIdx = state.chatHistory.length;
       state.chatHistory.push({ role: 'user', content });
       const userDiv = document.createElement('div');
       userDiv.className = 'msg-row';
-      userDiv.innerHTML = `<div class="msg-user">${escapeHtml(userText || '[Ảnh đính kèm]')}</div>`;
+      userDiv.dataset.msgIdx = String(msgIdx);
+      userDiv.innerHTML = `<div class="msg-user-wrap"><div class="msg-user">${escapeHtml(userText || '[Ảnh đính kèm]')}</div><button type="button" class="btn-ghost edit-msg-btn">Sửa</button></div>`;
       if (els.chatFeed.querySelector('.empty-stage')) els.chatFeed.innerHTML = '';
       els.chatFeed.appendChild(userDiv);
       els.chatInput.value = '';
@@ -426,6 +462,7 @@
           stream_options: { include_usage: true },
           temperature: parseFloat(document.getElementById('param-temp').value),
           top_p: parseFloat(document.getElementById('param-top-p').value),
+          top_k: parseInt(document.getElementById('param-top-k').value, 10),
           max_tokens: parseInt(document.getElementById('param-max-tokens').value, 10),
           repeat_penalty: parseFloat(document.getElementById('param-rep').value),
         }),
@@ -478,13 +515,32 @@
     }
   }
 
+  function exportMaskBase64() {
+    const src = els.maskCanvas;
+    const out = document.createElement('canvas');
+    out.width = src.width;
+    out.height = src.height;
+    const octx = out.getContext('2d');
+    octx.fillStyle = '#000000';
+    octx.fillRect(0, 0, out.width, out.height);
+    octx.drawImage(src, 0, 0);
+    return out.toDataURL('image/png');
+  }
+
   async function submitImageJob() {
     const prompt = els.imgPrompt.value.trim();
     if (!prompt) return;
 
-    const [w, h] = document.getElementById('param-size').value.split('x').map((n) => parseInt(n, 10));
+    let w = 1024;
+    let h = 1024;
+    if (els.paramSize.value === 'custom') {
+      w = parseInt(document.getElementById('param-custom-w').value, 10) || 1024;
+      h = parseInt(document.getElementById('param-custom-h').value, 10) || 1024;
+    } else {
+      [w, h] = els.paramSize.value.split('x').map((n) => parseInt(n, 10));
+    }
     const loras = Object.entries(state.loraWeights).map(([name, scale]) => ({ name, scale }));
-    const maskB64 = state.imgTask === 'inpaint' ? els.maskCanvas.toDataURL('image/png') : '';
+    const maskB64 = state.imgTask === 'inpaint' ? exportMaskBase64() : '';
 
     els.imgErrorBanner.classList.add('hidden');
     els.btnGenerateImg.disabled = true;
@@ -591,6 +647,12 @@
         els.imageInspector.classList.add('hidden');
         els.unslothUrlBox.textContent = data.unsloth_base_url;
         els.unslothKeyBox.textContent = data.api_key_masked;
+        if (data.loras && data.loras.length) {
+          els.textLoraCard.classList.remove('hidden');
+          els.textLoraList.innerHTML = data.loras
+            .map((l) => `<span class="lora-chip">${escapeHtml(l.name)} (${l.weight})</span>`)
+            .join('');
+        }
         if (data.features?.vision) els.visionUploadLabel.classList.remove('hidden');
       } else {
         els.imageWorkbench.classList.remove('hidden');
@@ -616,15 +678,29 @@
 
   els.btnChangeKey.addEventListener('click', () => showAuthModal());
 
+  function syncRailActive() {
+    const collapsed = els.shell.classList.contains('inspector-collapsed');
+    document.querySelector('[data-rail-tab="workspace"]')?.classList.toggle('active', collapsed);
+    document.querySelector('[data-rail-tab="inspector"]')?.classList.toggle('active', !collapsed);
+  }
+
   els.btnToggleInspector.addEventListener('click', () => {
     const collapsed = els.shell.classList.toggle('inspector-collapsed');
     els.btnToggleInspector.textContent = collapsed ? 'Hiện thông số' : 'Ẩn thông số';
+    syncRailActive();
   });
 
   document.querySelectorAll('[data-rail-tab]').forEach((btn) => {
     btn.addEventListener('click', () => {
       if (btn.dataset.railTab === 'inspector') {
         els.btnToggleInspector.click();
+      } else if (btn.dataset.railTab === 'workspace') {
+        if (els.shell.classList.contains('inspector-collapsed')) {
+          els.shell.classList.remove('inspector-collapsed');
+          els.btnToggleInspector.textContent = 'Ẩn thông số';
+        }
+        document.querySelectorAll('.rail-btn[data-rail-tab]').forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
       }
     });
   });
@@ -648,13 +724,32 @@
   els.btnRegenChat.addEventListener('click', () => sendChatMessage(true));
 
   els.chatFeed.addEventListener('click', (e) => {
-    const btn = e.target.closest('.copy-code-btn');
-    if (!btn) return;
-    const code = btn.closest('.code-wrap')?.querySelector('code')?.textContent || '';
-    navigator.clipboard.writeText(code).then(() => {
-      btn.textContent = 'Đã chép';
-      setTimeout(() => { btn.textContent = 'Sao chép'; }, 1400);
-    });
+    const copyBtn = e.target.closest('.copy-code-btn');
+    if (copyBtn) {
+      const code = copyBtn.closest('.code-wrap')?.querySelector('code')?.textContent || '';
+      navigator.clipboard.writeText(code).then(() => {
+        copyBtn.textContent = 'Đã chép';
+        setTimeout(() => { copyBtn.textContent = 'Sao chép'; }, 1400);
+      }).catch(() => {
+        copyBtn.textContent = 'Không chép được';
+        setTimeout(() => { copyBtn.textContent = 'Sao chép'; }, 1500);
+      });
+      return;
+    }
+
+    const editBtn = e.target.closest('.edit-msg-btn');
+    if (editBtn) {
+      const row = editBtn.closest('.msg-row');
+      const idx = parseInt(row?.dataset.msgIdx || '-1', 10);
+      if (idx >= 0 && state.chatHistory[idx]) {
+        const entry = state.chatHistory[idx].content;
+        els.chatInput.value = typeof entry === 'string' ? entry : (entry?.[0]?.text || '');
+        state.chatHistory = state.chatHistory.slice(0, idx);
+        while (row && row.nextSibling) row.nextSibling.remove();
+        if (row) row.remove();
+        els.chatInput.focus();
+      }
+    }
   });
 
   els.visionFileInput.addEventListener('change', (e) => {
@@ -679,6 +774,8 @@
     navigator.clipboard.writeText(text).then(() => {
       els.btnCopyUnsloth.textContent = 'Đã chép';
       setTimeout(() => { els.btnCopyUnsloth.textContent = 'Sao chép cho Unsloth'; }, 1500);
+    }).catch(() => {
+      els.unslothTestStatus.textContent = 'Trình duyệt chặn clipboard, hãy bôi đen và chép thủ công.';
     });
   });
 
@@ -698,11 +795,30 @@
   });
 
   els.initImageInput.addEventListener('change', (e) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => { state.initImageB64 = String(reader.result || ''); };
-    reader.readAsDataURL(file);
+    loadInitFile(e.target.files?.[0]);
+  });
+
+  if (els.initDropzone) {
+    els.initDropzone.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      els.initDropzone.classList.add('drag-over');
+    });
+    els.initDropzone.addEventListener('dragleave', () => {
+      els.initDropzone.classList.remove('drag-over');
+    });
+    els.initDropzone.addEventListener('drop', (e) => {
+      e.preventDefault();
+      els.initDropzone.classList.remove('drag-over');
+      loadInitFile(e.dataTransfer?.files?.[0]);
+    });
+  }
+
+  if (els.btnClearInitImg) {
+    els.btnClearInitImg.addEventListener('click', () => setInitImage(''));
+  }
+
+  els.paramSize.addEventListener('change', () => {
+    els.customSizeRow.classList.toggle('hidden', els.paramSize.value !== 'custom');
   });
 
   document.getElementById('btn-mask-brush').addEventListener('click', (e) => {
@@ -717,8 +833,7 @@
   });
   document.getElementById('btn-mask-clear').addEventListener('click', () => {
     const ctx = els.maskCanvas.getContext('2d');
-    ctx.fillStyle = '#000000';
-    ctx.fillRect(0, 0, els.maskCanvas.width, els.maskCanvas.height);
+    ctx.clearRect(0, 0, els.maskCanvas.width, els.maskCanvas.height);
   });
 
   els.imageForm.addEventListener('submit', (e) => {
@@ -734,6 +849,7 @@
 
   bindRangeLabel('param-temp', 'val-temp');
   bindRangeLabel('param-top-p', 'val-top-p');
+  bindRangeLabel('param-top-k', 'val-top-k');
   bindRangeLabel('param-max-tokens', 'val-max-tokens');
   bindRangeLabel('param-rep', 'val-rep');
   bindRangeLabel('param-strength', 'val-strength');

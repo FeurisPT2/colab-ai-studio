@@ -141,3 +141,46 @@ def test_filter_pipeline_kwargs_omits_width_height_when_unsupported():
     assert "width" not in filtered
     assert "height" not in filtered
     assert filtered["strength"] == 0.6
+
+
+def test_image_engine_accumulates_multiple_lora_warnings(monkeypatch):
+    import sys
+    import types
+
+    class FakePipe:
+        def enable_vae_slicing(self): pass
+        def enable_attention_slicing(self): pass
+        def enable_model_cpu_offload(self): pass
+        def to(self, *a, **k): return self
+        def load_lora_weights(self, path, adapter_name=None):
+            raise RuntimeError(f"bad lora {adapter_name}")
+
+    class FakeCls:
+        @classmethod
+        def from_pretrained(cls, *a, **k): return FakePipe()
+
+    class FakeAuto:
+        @classmethod
+        def from_pipe(cls, pipe): return pipe
+
+    fake_diff = types.SimpleNamespace(
+        StableDiffusionPipeline=FakeCls,
+        AutoPipelineForImage2Image=FakeAuto,
+        AutoPipelineForInpainting=FakeAuto,
+    )
+    fake_torch = types.SimpleNamespace(float16="fp16", float32="fp32")
+    monkeypatch.setitem(sys.modules, "diffusers", fake_diff)
+    monkeypatch.setitem(sys.modules, "torch", fake_torch)
+
+    cfg = RuntimeConfig(
+        mode="image",
+        model_source="runwayml/stable-diffusion-v1-5",
+        loras=[
+            LoraSpec(source="a/one", name="one", weight=0.5),
+            LoraSpec(source="a/two", name="two", weight=0.8),
+        ],
+    )
+    eng = ImageEngine(cfg)
+    eng._load_diffusers_pipeline()
+    assert "one" in eng._lora_runtime_warning
+    assert "two" in eng._lora_runtime_warning
