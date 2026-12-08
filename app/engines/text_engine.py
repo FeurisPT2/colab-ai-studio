@@ -276,13 +276,13 @@ class TextEngine(BaseEngine):
         except httpx.HTTPError as exc:
             return 502, openai_error_envelope(f"Text backend unreachable: {exc}", err_type="api_connection_error")
 
-    async def stream_chat_completions(self, payload: dict[str, Any]) -> AsyncIterator[bytes]:
+    async def stream_post(self, path: str, payload: dict[str, Any]) -> AsyncIterator[bytes]:
         body = normalize_chat_payload(payload, self.model_id)
         body["stream"] = True
         started = time.perf_counter()
         chunk_count = 0
         try:
-            async with self._client.stream("POST", "/v1/chat/completions", json=body) as resp:
+            async with self._client.stream("POST", path, json=body) as resp:
                 if resp.status_code >= 400:
                     err_raw = await resp.aread()
                     msg = err_raw.decode("utf-8", errors="replace")
@@ -303,3 +303,7 @@ class TextEngine(BaseEngine):
             elapsed = max(0.01, time.perf_counter() - started)
             if chunk_count > 1:
                 self._last_tokens_per_sec = round(chunk_count / elapsed, 1)
+
+    async def stream_chat_completions(self, payload: dict[str, Any]) -> AsyncIterator[bytes]:
+        async for chunk in self.stream_post("/v1/chat/completions", payload):
+            yield chunk
