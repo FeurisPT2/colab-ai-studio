@@ -137,7 +137,7 @@ def create_app(
         "allow_origins": ["*"],
         "allow_credentials": False,
         "allow_methods": ["GET", "POST", "DELETE", "OPTIONS"],
-        "allow_headers": ["Authorization", "Content-Type", "X-Requested-With"],
+        "allow_headers": ["*"],
     }
     if "allow_private_network" in inspect.signature(CORSMiddleware.__init__).parameters:
         cors_kwargs["allow_private_network"] = True
@@ -238,6 +238,16 @@ def create_app(
     @app.post("/v1/completions")
     async def completions(request: Request, text_eng: TextEngineDep, _auth: AuthDep):
         payload = await request.json()
+        if payload.get("stream"):
+            return StreamingResponse(
+                text_eng.stream_post("/v1/completions", payload),
+                media_type="text/event-stream",
+                headers={
+                    "Cache-Control": "no-cache",
+                    "Connection": "keep-alive",
+                    "X-Accel-Buffering": "no",
+                },
+            )
         code, body = await text_eng.proxy_json("POST", "/v1/completions", payload)
         return JSONResponse(status_code=code, content=body)
 

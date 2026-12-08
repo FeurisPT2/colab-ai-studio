@@ -109,6 +109,9 @@ cfg = prepare_assets(cfg, CACHE_DIR, secrets=SECRETS)
 RUNTIME_JSON = Path("/tmp/cloud_ai_runtime.json") if Path("/tmp").exists() else Path("runtime.json")
 save_runtime_config(cfg, RUNTIME_JSON)
 
+os.environ["HF_HOME"] = str(CACHE_DIR / "hf")
+if SECRETS.get("HF_TOKEN"):
+    os.environ["HF_TOKEN"] = SECRETS["HF_TOKEN"]
 os.environ["CLOUD_AI_RUNTIME_JSON"] = str(RUNTIME_JSON)
 os.environ["CLOUD_AI_API_KEY"] = SESSION_API_KEY
 
@@ -119,7 +122,6 @@ if cfg.resolved_lora_paths:
 '''
 
 CELL_4 = '''# @title 4. Khởi động FastAPI Gateway & xuất link kết nối
-import asyncio
 import os
 import subprocess
 import sys
@@ -156,9 +158,7 @@ if not ready:
     raise TimeoutError("Hết thời gian chờ nạp model. Kiểm tra studio_server.log.")
 
 tunnel = TunnelManager()
-public_url = asyncio.run(
-    tunnel.start(PORT, provider=TUNNEL_PROVIDER, ngrok_token=SECRETS.get("NGROK_AUTHTOKEN", ""))
-)
+public_url = tunnel.start_sync(PORT, provider=TUNNEL_PROVIDER, ngrok_token=SECRETS.get("NGROK_AUTHTOKEN", ""))
 
 print("=" * 60)
 print(f"WebUI URL (tự mở khóa): {public_url}/#key={SESSION_API_KEY}")

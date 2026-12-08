@@ -134,3 +134,37 @@ def test_openai_image_generations_signed_url_and_tamper(tmp_path: Path):
 
         tampered = path_and_query.rsplit("sig=", 1)[0] + "sig=deadbeef"
         assert client.get(tampered).status_code == 403
+
+
+def test_v1_completions_streaming_and_openai_sdk_cors_headers():
+    sse_bytes = b'data: {"choices":[{"text":"ok"}]}\n\ndata: [DONE]\n\n'
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/v1/completions":
+            return httpx.Response(200, content=sse_bytes, headers={"content-type": "text/event-stream"})
+        return httpx.Response(200, json={})
+
+    cfg = RuntimeConfig(mode="text", model_source="Qwen/Qwen2.5-14B", api_key="sk-colab-secret1234")
+    eng = TextEngine(cfg, transport=httpx.MockTransport(handler))
+    app = create_app(cfg, engine=eng)
+    headers = {"Authorization": "Bearer sk-colab-secret1234"}
+    with TestClient(app) as client:
+        with client.stream(
+            "POST",
+            "/v1/completions",
+            headers=headers,
+            json={"prompt": "hi", "stream": True},
+        ) as resp:
+            assert resp.status_code == 200
+            assert resp.headers.get("x-accel-buffering") == "no"
+            assert b"data: [DONE]" in b"".join(resp.iter_bytes())
+
+        preflight = client.options(
+            "/v1/chat/completions",
+            headers={
+                "Origin": "http://localhost:3000",
+                "Access-Control-Request-Method": "POST",
+                "Access-Control-Request-Headers": "Authorization, Content-Type, x-stainless-os",
+            },
+        )
+        assert preflight.status_code == 200

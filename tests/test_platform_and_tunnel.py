@@ -53,3 +53,43 @@ def test_parse_tunnel_url_cloudflared_and_ngrok():
     )
     ngrok_line = '{"url":"https://abcd-1234.ngrok-free.app","addr":"http://localhost:8000"}'
     assert parse_tunnel_url(ngrok_line, "ngrok") == "https://abcd-1234.ngrok-free.app"
+
+
+def test_tunnel_manager_drains_large_stdout_and_stops_cleanly(monkeypatch):
+    import sys
+    from app.tunnel import TunnelManager
+
+    script = (
+        "import sys, time\n"
+        "print('INF | https://drain-check-99.trycloudflare.com |', flush=True)\n"
+        "for i in range(400):\n"
+        "    print('X' * 512, flush=True)\n"
+        "time.sleep(5)\n"
+    )
+    monkeypatch.setattr("app.tunnel._ensure_cloudflared_binary", lambda: sys.executable)
+    mgr = TunnelManager()
+    # Override command builder to run our synthetic python stdout producer
+    url = mgr.start_sync(8000, provider="cloudflared", _override_cmd=[sys.executable, "-c", script], timeout_sec=5.0)
+    try:
+        assert url == "https://drain-check-99.trycloudflare.com"
+        # Wait briefly while 200KB of stdout drains without deadlocking
+        import time
+        time.sleep(0.3)
+        assert mgr.is_running()
+    finally:
+        mgr.stop_sync()
+        assert not mgr.is_running()
+
+
+def test_tunnel_manager_ngrok_error_does_not_leak_token(monkeypatch):
+    import sys
+    from app.tunnel import TunnelManager
+
+    monkeypatch.setattr("shutil.which", lambda name: sys.executable if name == "ngrok" else None)
+    mgr = TunnelManager()
+    secret = "ngrok_super_secret_token_999"
+    try:
+        mgr.start_sync(8000, provider="ngrok", ngrok_token=secret, timeout_sec=2.0)
+        assert False, "Expected RuntimeError"
+    except RuntimeError as exc:
+        assert secret not in str(exc)

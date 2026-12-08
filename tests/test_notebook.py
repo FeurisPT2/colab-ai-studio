@@ -35,3 +35,15 @@ def test_launcher_notebook_structure_and_syntax():
     assert "hf_" not in full_text
     assert "#key=" in "".join(code_cells[3]["source"])
     assert "/v1" in "".join(code_cells[3]["source"])
+
+
+def test_launcher_notebook_colab_loop_and_hf_env():
+    nb_path = Path("launcher.ipynb")
+    data = json.loads(nb_path.read_text(encoding="utf-8"))
+    code_cells = [c for c in data["cells"] if c.get("cell_type") == "code"]
+    cell3 = "".join(code_cells[2]["source"])
+    cell4 = "".join(code_cells[3]["source"])
+    assert "HF_HOME" in cell3
+    assert "HF_TOKEN" in cell3
+    assert "asyncio.run" not in cell4
+    assert "start_sync" in cell4

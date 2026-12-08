@@ -98,12 +98,14 @@
             </div>
             <div class="bar-track"><div id="image-progress-fill" class="bar-fill"></div></div>
           </div>
+          <div id="image-error-banner" class="error-banner hidden" role="alert"></div>
 
           <div id="image-meta-actions" class="image-meta-actions hidden">
             <span id="active-image-meta" class="mono-meta"></span>
             <div class="meta-btn-group">
               <button type="button" id="btn-reuse-seed" class="btn-secondary">Dùng lại Seed</button>
               <button type="button" id="btn-send-to-img2img" class="btn-secondary">Đưa sang Img2Img</button>
+              <button type="button" id="btn-delete-img" class="btn-danger">Xóa ảnh</button>
               <a id="btn-download-png" class="btn-primary" download="generated.png">Tải xuống PNG</a>
             </div>
           </div>
@@ -210,6 +212,7 @@
 
         <div class="inspector-card" id="lora-sliders-card">
           <h3 class="card-heading">LoRA đang nạp</h3>
+          <div id="lora-warning-banner" class="error-banner hidden" role="status"></div>
           <div id="lora-sliders-list" class="lora-list">
             <div class="sub-meta">Không có LoRA nào được cấu hình.</div>
           </div>

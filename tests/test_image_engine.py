@@ -112,3 +112,32 @@ async def test_image_engine_cancel_frees_gpu_lock_for_next_job(tmp_path: Path):
     assert engine.get_job(j1.job_id).status == "cancelled"
     assert engine.get_job(j2.job_id).status == "done"
     await engine.stop()
+
+
+def test_image_job_request_requires_init_and_mask_for_img2img_inpaint():
+    from pydantic import ValidationError
+
+    with pytest.raises(ValidationError):
+        ImageJobRequest(task="img2img", prompt="edit this")
+
+    with pytest.raises(ValidationError):
+        ImageJobRequest(task="inpaint", prompt="fill mask", init_image_b64="abc")
+
+    ok = ImageJobRequest(task="inpaint", prompt="fill mask", init_image_b64="abc", mask_image_b64="def")
+    assert ok.task == "inpaint"
+
+
+def test_filter_pipeline_kwargs_omits_width_height_when_unsupported():
+    from app.engines.image_engine import filter_pipeline_kwargs
+
+    class FakeSD15Img2Img:
+        def __call__(self, prompt, image, strength=0.75, num_inference_steps=50):
+            return None
+
+    filtered = filter_pipeline_kwargs(
+        FakeSD15Img2Img(),
+        {"prompt": "hi", "image": "img", "width": 512, "height": 512, "strength": 0.6},
+    )
+    assert "width" not in filtered
+    assert "height" not in filtered
+    assert filtered["strength"] == 0.6

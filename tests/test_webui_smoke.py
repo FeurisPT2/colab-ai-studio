@@ -30,3 +30,15 @@ def test_webui_root_and_assets_served():
         assert "reasoning_content" in js_resp.text
         assert "<think>" in js_resp.text or "think" in js_resp.text
         assert "maskCanvas" in js_resp.text
+
+
+def test_webui_handles_errors_lora_warning_and_blob_cache():
+    cfg = RuntimeConfig(mode="text", model_source="Qwen/Qwen2.5-14B", api_key="sk-colab-webtest")
+    engine = TextEngine(cfg, transport=httpx.MockTransport(lambda _r: httpx.Response(200)))
+    app = create_app(cfg, engine=engine)
+    with TestClient(app) as client:
+        js = client.get("/app.js").text
+        assert "lora-warning-banner" in js
+        assert "galleryBlobUrls" in js
+        assert "if (!resp.ok)" in js or "if (!jr.ok)" in js
+        assert "DELETE" in js

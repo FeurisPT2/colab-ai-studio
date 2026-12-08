@@ -6,8 +6,10 @@ import asyncio
 import base64
 import hashlib
 import hmac
+import inspect
 import io
 import json
+import os
 import secrets
 import threading
 import time
@@ -18,7 +20,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 from PIL import Image, PngImagePlugin
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from app.config import RuntimeConfig
 from app.engines.base import BaseEngine
@@ -52,6 +54,14 @@ class ImageJobRequest(BaseModel):
     init_image_b64: str = ""
     mask_image_b64: str = ""
     strength: float = 0.75
+
+    @model_validator(mode="after")
+    def _validate_task_inputs(self) -> ImageJobRequest:
+        if self.task in ("img2img", "inpaint") and not self.init_image_b64.strip():
+            raise ValueError(f"init_image_b64 is required for task '{self.task}'.")
+        if self.task == "inpaint" and not self.mask_image_b64.strip():
+            raise ValueError("mask_image_b64 is required for task 'inpaint'.")
+        return self
 
 
 class ImageJobResultItem(BaseModel):
@@ -199,6 +209,18 @@ def _build_scheduler(pipe: Any, sampler: str, family: ModelFamily) -> Any:
     return diffusers.DPMSolverMultistepScheduler.from_config(cfg)
 
 
+def filter_pipeline_kwargs(pipe: Any, kwargs: dict[str, Any]) -> dict[str, Any]:
+    """Filter pipeline call arguments against pipe.__call__ signature (e.g., SD1.5 img2img lacks width/height)."""
+    try:
+        sig = inspect.signature(pipe.__call__)
+        params = sig.parameters
+        if any(p.kind == inspect.Parameter.VAR_KEYWORD for p in params.values()):
+            return dict(kwargs)
+        return {k: v for k, v in kwargs.items() if k in params}
+    except Exception:
+        return dict(kwargs)
+
+
 class ImageEngine(BaseEngine):
     """Diffusers backend with shared pipelines, multi-LoRA sliders, and single-GPU queue."""
 
@@ -222,6 +244,7 @@ class ImageEngine(BaseEngine):
         self._executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="gpu-img")
         self._jobs: dict[str, ImageJobStatus] = {}
         self._cancel_events: dict[str, threading.Event] = {}
+        self._tasks: set[asyncio.Task[None]] = set()
         self._gallery_order: deque[str] = deque()
         self._gallery_items: dict[str, ImageJobResultItem] = {}
         self._media_paths: dict[tuple[str, int], Path] = {}
@@ -300,6 +323,8 @@ class ImageEngine(BaseEngine):
         source = self.cfg.resolved_model_path or self.cfg.model_source
         is_single_file = source.lower().endswith(".safetensors") and Path(source).is_file()
         gpu = probe_gpu()
+        hf_token = os.environ.get("HF_TOKEN", "").strip() or None
+        hf_cache_dir = os.environ.get("HF_HOME", "").strip() or None
 
         if self.family == "flux":
             pol = resolve_flux_quant_policy(gpu, self.cfg.quantization, self.cfg.cpu_offload)
@@ -321,7 +346,13 @@ class ImageEngine(BaseEngine):
                 )
                 if is_single_file:
                     transformer = diffusers.FluxTransformer2DModel.from_single_file(
-                        source, quantization_config=nf4_diff, torch_dtype=dtype
+                        source,
+                        config=components_repo,
+                        subfolder="transformer",
+                        quantization_config=nf4_diff,
+                        torch_dtype=dtype,
+                        token=hf_token,
+                        cache_dir=hf_cache_dir,
                     )
                     text_encoder_2 = T5EncoderModel.from_pretrained(
                         components_repo,
@@ -329,6 +360,8 @@ class ImageEngine(BaseEngine):
                         quantization_config=nf4_tf,
                         torch_dtype=dtype,
                         low_cpu_mem_usage=True,
+                        token=hf_token,
+                        cache_dir=hf_cache_dir,
                     )
                     pipe = diffusers.FluxPipeline.from_pretrained(
                         components_repo,
@@ -336,6 +369,8 @@ class ImageEngine(BaseEngine):
                         text_encoder_2=text_encoder_2,
                         torch_dtype=dtype,
                         low_cpu_mem_usage=True,
+                        token=hf_token,
+                        cache_dir=hf_cache_dir,
                     )
                 else:
                     transformer = diffusers.FluxTransformer2DModel.from_pretrained(
@@ -344,6 +379,8 @@ class ImageEngine(BaseEngine):
                         quantization_config=nf4_diff,
                         torch_dtype=dtype,
                         low_cpu_mem_usage=True,
+                        token=hf_token,
+                        cache_dir=hf_cache_dir,
                     )
                     text_encoder_2 = T5EncoderModel.from_pretrained(
                         source,
@@ -351,6 +388,8 @@ class ImageEngine(BaseEngine):
                         quantization_config=nf4_tf,
                         torch_dtype=dtype,
                         low_cpu_mem_usage=True,
+                        token=hf_token,
+                        cache_dir=hf_cache_dir,
                     )
                     pipe = diffusers.FluxPipeline.from_pretrained(
                         source,
@@ -358,12 +397,25 @@ class ImageEngine(BaseEngine):
                         text_encoder_2=text_encoder_2,
                         torch_dtype=dtype,
                         low_cpu_mem_usage=True,
+                        token=hf_token,
+                        cache_dir=hf_cache_dir,
                     )
             else:
                 pipe = (
-                    diffusers.FluxPipeline.from_single_file(source, torch_dtype=dtype)
+                    diffusers.FluxPipeline.from_single_file(
+                        source,
+                        config=components_repo,
+                        torch_dtype=dtype,
+                        token=hf_token,
+                        cache_dir=hf_cache_dir,
+                    )
                     if is_single_file
-                    else diffusers.FluxPipeline.from_pretrained(source, torch_dtype=dtype)
+                    else diffusers.FluxPipeline.from_pretrained(
+                        source,
+                        torch_dtype=dtype,
+                        token=hf_token,
+                        cache_dir=hf_cache_dir,
+                    )
                 )
 
             if pol["cpu_offload"]:
@@ -378,9 +430,20 @@ class ImageEngine(BaseEngine):
                 cls = diffusers.StableDiffusionPipeline
 
             if is_single_file:
-                pipe = cls.from_single_file(source, torch_dtype=dtype, use_safetensors=True)
+                pipe = cls.from_single_file(
+                    source,
+                    torch_dtype=dtype,
+                    use_safetensors=True,
+                    token=hf_token,
+                    cache_dir=hf_cache_dir,
+                )
             else:
-                pipe = cls.from_pretrained(source, torch_dtype=dtype)
+                pipe = cls.from_pretrained(
+                    source,
+                    torch_dtype=dtype,
+                    token=hf_token,
+                    cache_dir=hf_cache_dir,
+                )
 
             pipe.enable_vae_slicing()
             pipe.enable_attention_slicing()
@@ -438,6 +501,8 @@ class ImageEngine(BaseEngine):
                     active_weights.append(float(scale))
             try:
                 if active_names:
+                    if hasattr(pipe, "enable_lora"):
+                        pipe.enable_lora()
                     pipe.set_adapters(active_names, adapter_weights=active_weights)
                 elif hasattr(pipe, "disable_lora"):
                     pipe.disable_lora()
@@ -475,8 +540,9 @@ class ImageEngine(BaseEngine):
                 (req.width, req.height)
             )
 
+        filtered_kwargs = filter_pipeline_kwargs(pipe, kwargs)
         with torch.inference_mode():
-            result = pipe(**kwargs)
+            result = pipe(**filtered_kwargs)
         return list(result.images)
 
     def _save_gallery_images(
@@ -568,6 +634,15 @@ class ImageEngine(BaseEngine):
             except Exception as exc:
                 job.status = "error"
                 job.error = str(exc)
+            finally:
+                if self._runner is None:
+                    try:
+                        import torch  # type: ignore[import-not-found]
+
+                        if torch.cuda.is_available():
+                            torch.cuda.empty_cache()
+                    except Exception:
+                        pass
 
     async def submit_job(self, req: ImageJobRequest) -> ImageJobStatus:
         job_id = secrets.token_hex(6)
@@ -580,7 +655,9 @@ class ImageEngine(BaseEngine):
         )
         self._jobs[job_id] = status
         self._cancel_events[job_id] = threading.Event()
-        asyncio.create_task(self._execute_job(job_id, req))
+        task = asyncio.create_task(self._execute_job(job_id, req))
+        self._tasks.add(task)
+        task.add_done_callback(self._tasks.discard)
         return status
 
     def get_job(self, job_id: str) -> ImageJobStatus | None:

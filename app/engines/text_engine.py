@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import os
 import re
 import shutil
 import tarfile
 import time
 import zipfile
+from collections import deque
 from collections.abc import AsyncIterator
 from pathlib import Path
 from typing import Any
@@ -31,28 +33,31 @@ def match_cuda_release_asset(
     assets: list[dict[str, Any]],
     cuda_major_minor: str = "12.4",
 ) -> str | None:
-    """Pick the best Linux Ubuntu CUDA release tarball from ggml-org/llama.cpp assets."""
-    linux_cuda = [
+    """Pick the best Linux Ubuntu CUDA archive asset from ggml-org/llama.cpp releases."""
+    archives = [
         a
         for a in assets
-        if "ubuntu" in a.get("name", "").lower()
-        and "cuda" in a.get("name", "").lower()
+        if a.get("name", "").lower().endswith((".tar.gz", ".zip"))
+        and "ubuntu" in a.get("name", "").lower()
         and "x64" in a.get("name", "").lower()
     ]
-    if not linux_cuda:
-        # Fallback to any linux/ubuntu x64 release if CUDA asset naming shifts
-        linux_cuda = [
-            a
-            for a in assets
-            if "ubuntu" in a.get("name", "").lower()
-            and "x64" in a.get("name", "").lower()
-            and a.get("name", "").endswith((".tar.gz", ".zip"))
-        ]
-    if not linux_cuda:
+    if not archives:
         return None
 
-    exact = [a for a in linux_cuda if cuda_major_minor in a.get("name", "")]
-    chosen = exact[0] if exact else linux_cuda[0]
+    linux_cuda = [
+        a
+        for a in archives
+        if "cuda" in a.get("name", "").lower()
+        and not a.get("name", "").lower().startswith("cudart-")
+    ]
+    candidates = linux_cuda if linux_cuda else [
+        a for a in archives if not a.get("name", "").lower().startswith("cudart-")
+    ] or archives
+
+    llama_pref = [a for a in candidates if a.get("name", "").lower().startswith("llama-")]
+    pool = llama_pref or candidates
+    exact = [a for a in pool if cuda_major_minor in a.get("name", "")]
+    chosen = exact[0] if exact else pool[0]
     return chosen.get("browser_download_url")
 
 
@@ -119,7 +124,7 @@ def _detect_cuda_version() -> str:
 
 
 def ensure_llama_server_binary() -> str:
-    """Locate or download prebuilt llama-server binary into ~/.local/bin/llama-cpp."""
+    """Locate or atomically download prebuilt llama-server binary into ~/.local/bin/llama-cpp."""
     override = os.environ.get("LLAMA_SERVER_BIN", "").strip()
     if override and Path(override).exists():
         return override
@@ -147,11 +152,13 @@ def ensure_llama_server_binary() -> str:
         raise RuntimeError("Could not locate a compatible Linux CUDA llama-server release asset.")
 
     archive_path = install_dir / Path(asset_url).name
+    part_path = archive_path.with_suffix(archive_path.suffix + ".part")
     with httpx.stream("GET", asset_url, follow_redirects=True, timeout=180.0) as dl:
         dl.raise_for_status()
-        with archive_path.open("wb") as fh:
+        with part_path.open("wb") as fh:
             for chunk in dl.iter_bytes(chunk_size=1024 * 1024):
                 fh.write(chunk)
+    part_path.replace(archive_path)
 
     if archive_path.name.endswith(".tar.gz"):
         with tarfile.open(archive_path, "r:gz") as tf:
@@ -180,13 +187,17 @@ class TextEngine(BaseEngine):
         port: int = 8081,
         binary_path: str | None = None,
         transport: httpx.AsyncBaseTransport | None = None,
+        startup_timeout_sec: float = 180.0,
     ) -> None:
         self.cfg = cfg
         self.port = port
         self.binary_path = binary_path
+        self.startup_timeout_sec = startup_timeout_sec
         self.model_id = _derive_model_id(cfg)
         self.base_url = f"http://127.0.0.1:{port}"
         self._proc: asyncio.subprocess.Process | None = None
+        self._drain_task: asyncio.Task[None] | None = None
+        self._recent_logs: deque[str] = deque(maxlen=60)
         self._ready: bool = transport is not None
         self._last_tokens_per_sec: float = 0.0
         self._client = httpx.AsyncClient(
@@ -195,24 +206,45 @@ class TextEngine(BaseEngine):
             timeout=httpx.Timeout(connect=10.0, read=300.0, write=30.0, pool=10.0),
         )
 
+    async def _drain_stdout(self) -> None:
+        if self._proc is None or self._proc.stdout is None:
+            return
+        try:
+            while True:
+                line = await self._proc.stdout.readline()
+                if not line:
+                    break
+                self._recent_logs.append(line.decode("utf-8", errors="replace"))
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            pass
+
     async def start(self) -> None:
         if self._ready and self._proc is None:
             return
         binary = self.binary_path or ensure_llama_server_binary()
         cmd = build_llama_server_cmd(binary, self.cfg, port=self.port)
+
+        env = os.environ.copy()
+        bin_parent = str(Path(binary).resolve().parent)
+        existing_ld = env.get("LD_LIBRARY_PATH", "")
+        env["LD_LIBRARY_PATH"] = f"{bin_parent}:{existing_ld}" if existing_ld else bin_parent
+
         self._proc = await asyncio.create_subprocess_exec(
             *cmd,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.STDOUT,
+            env=env,
         )
+        self._drain_task = asyncio.create_task(self._drain_stdout())
 
-        deadline = asyncio.get_running_loop().time() + 180.0
+        deadline = asyncio.get_running_loop().time() + self.startup_timeout_sec
         while asyncio.get_running_loop().time() < deadline:
             if self._proc.returncode is not None:
-                out = b""
-                if self._proc.stdout:
-                    out = await self._proc.stdout.read()
-                raise RuntimeError(f"llama-server exited early ({self._proc.returncode}): {out.decode('utf-8', 'replace')[-1000:]}")
+                await asyncio.sleep(0.05)
+                tail = "".join(self._recent_logs)[-1000:]
+                raise RuntimeError(f"llama-server exited early ({self._proc.returncode}): {tail}")
             try:
                 resp = await self._client.get("/health", timeout=2.0)
                 if resp.status_code == 200:
@@ -220,12 +252,19 @@ class TextEngine(BaseEngine):
                     return
             except Exception:
                 pass
-            await asyncio.sleep(0.5)
+            await asyncio.sleep(0.25)
         raise TimeoutError("Timed out waiting for llama-server /health to become ready.")
 
     async def stop(self) -> None:
         self._ready = False
         await self._client.aclose()
+        if self._drain_task is not None:
+            self._drain_task.cancel()
+            try:
+                await self._drain_task
+            except asyncio.CancelledError:
+                pass
+            self._drain_task = None
         if self._proc is not None and self._proc.returncode is None:
             self._proc.terminate()
             try:
@@ -269,7 +308,13 @@ class TextEngine(BaseEngine):
         body = normalize_chat_payload(payload, self.model_id) if payload is not None else None
         try:
             resp = await self._client.request(method, path, json=body)
-            data = resp.json()
+            try:
+                data = resp.json()
+            except ValueError:
+                return resp.status_code, openai_error_envelope(
+                    resp.text[:500] or f"Non-JSON response ({resp.status_code})",
+                    code=f"http_{resp.status_code}",
+                )
             if resp.status_code >= 400 and "error" not in data:
                 data = openai_error_envelope(str(data), code=f"http_{resp.status_code}")
             return resp.status_code, data
@@ -286,8 +331,6 @@ class TextEngine(BaseEngine):
                 if resp.status_code >= 400:
                     err_raw = await resp.aread()
                     msg = err_raw.decode("utf-8", errors="replace")
-                    import json
-
                     yield f"data: {json.dumps(openai_error_envelope(msg))}\n\n".encode("utf-8")
                     yield b"data: [DONE]\n\n"
                     return
@@ -299,6 +342,9 @@ class TextEngine(BaseEngine):
                     if line.startswith("data:"):
                         chunk_count += 1
                     yield (line + "\n").encode("utf-8")
+        except httpx.HTTPError as exc:
+            yield f"data: {json.dumps(openai_error_envelope(f'Text backend stream error: {exc}', err_type='api_connection_error'))}\n\n".encode("utf-8")
+            yield b"data: [DONE]\n\n"
         finally:
             elapsed = max(0.01, time.perf_counter() - started)
             if chunk_count > 1:

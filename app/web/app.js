@@ -14,6 +14,8 @@
     maskDrawing: false,
     loraWeights: {},
     galleryItems: [],
+    galleryBlobUrls: {},
+    activeGalleryId: null,
   };
 
   const els = {
@@ -59,11 +61,13 @@
     imgProgressBar: document.getElementById('image-progress-bar'),
     imgProgressLabel: document.getElementById('image-progress-label'),
     imgProgressFill: document.getElementById('image-progress-fill'),
+    imgErrorBanner: document.getElementById('image-error-banner'),
     btnCancelImg: document.getElementById('btn-cancel-image'),
     imgMetaActions: document.getElementById('image-meta-actions'),
     activeImgMeta: document.getElementById('active-image-meta'),
     btnReuseSeed: document.getElementById('btn-reuse-seed'),
     btnSendToImg2Img: document.getElementById('btn-send-to-img2img'),
+    btnDeleteImg: document.getElementById('btn-delete-img'),
     btnDownloadPng: document.getElementById('btn-download-png'),
     galleryStrip: document.getElementById('gallery-strip'),
     imageForm: document.getElementById('image-form'),
@@ -73,6 +77,7 @@
     img2imgControls: document.getElementById('img2img-controls'),
     inpaintControls: document.getElementById('inpaint-controls'),
     initImageInput: document.getElementById('init-image-input'),
+    loraWarningBanner: document.getElementById('lora-warning-banner'),
     loraSlidersList: document.getElementById('lora-sliders-list'),
     maskCanvas: document.getElementById('maskCanvas'),
   };
@@ -178,6 +183,14 @@
       } else if (engStats.mode === 'image' && engStats.last_gen_sec) {
         els.perfText.textContent = `Ảnh gần nhất: ${engStats.last_gen_sec}s`;
       }
+      if (els.loraWarningBanner) {
+        if (engStats.lora_warning) {
+          els.loraWarningBanner.textContent = engStats.lora_warning;
+          els.loraWarningBanner.classList.remove('hidden');
+        } else {
+          els.loraWarningBanner.classList.add('hidden');
+        }
+      }
     }
   }
 
@@ -251,12 +264,29 @@
     canvas.addEventListener('pointermove', drawAt);
   }
 
+  async function getGalleryBlobUrl(itemId) {
+    if (state.galleryBlobUrls[itemId]) return state.galleryBlobUrls[itemId];
+    const resp = await apiFetch(`/api/image/gallery/${encodeURIComponent(itemId)}/file`);
+    if (!resp.ok) return null;
+    const blob = await resp.blob();
+    const objUrl = URL.createObjectURL(blob);
+    state.galleryBlobUrls[itemId] = objUrl;
+    return objUrl;
+  }
+
   async function loadGallery() {
     try {
       const resp = await apiFetch('/api/image/gallery');
       if (!resp.ok) return;
       const data = await resp.json();
       state.galleryItems = data.items || [];
+      const activeIds = new Set(state.galleryItems.map((it) => it.id));
+      Object.keys(state.galleryBlobUrls).forEach((cachedId) => {
+        if (!activeIds.has(cachedId)) {
+          URL.revokeObjectURL(state.galleryBlobUrls[cachedId]);
+          delete state.galleryBlobUrls[cachedId];
+        }
+      });
       renderGalleryStrip();
       if (state.galleryItems.length && els.activeImg.classList.contains('hidden')) {
         await showGalleryItem(state.galleryItems[0]);
@@ -265,10 +295,9 @@
   }
 
   async function showGalleryItem(item) {
-    const resp = await apiFetch(`/api/image/gallery/${encodeURIComponent(item.id)}/file`);
-    if (!resp.ok) return;
-    const blob = await resp.blob();
-    const objUrl = URL.createObjectURL(blob);
+    const objUrl = await getGalleryBlobUrl(item.id);
+    if (!objUrl) return;
+    state.activeGalleryId = item.id;
     els.imagePlaceholder.classList.add('hidden');
     els.activeImg.src = objUrl;
     els.activeImg.classList.remove('hidden');
@@ -282,12 +311,26 @@
       els.imgNegPrompt.value = item.negative_prompt || '';
     };
     els.btnSendToImg2Img.onclick = async () => {
+      const blob = await (await fetch(objUrl)).blob();
       const reader = new FileReader();
       reader.onload = () => {
         state.initImageB64 = String(reader.result || '');
         selectImageTask('img2img');
       };
       reader.readAsDataURL(blob);
+    };
+    els.btnDeleteImg.onclick = async () => {
+      const del = await apiFetch(`/api/image/gallery/${encodeURIComponent(item.id)}`, { method: 'DELETE' });
+      if (del.ok) {
+        if (state.galleryBlobUrls[item.id]) {
+          URL.revokeObjectURL(state.galleryBlobUrls[item.id]);
+          delete state.galleryBlobUrls[item.id];
+        }
+        els.activeImg.classList.add('hidden');
+        els.imgMetaActions.classList.add('hidden');
+        els.imagePlaceholder.classList.remove('hidden');
+        await loadGallery();
+      }
     };
   }
 
@@ -296,14 +339,13 @@
     state.galleryItems.forEach((item, idx) => {
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = 'thumb-btn' + (idx === 0 ? ' active' : '');
+      btn.className = 'thumb-btn' + ((state.activeGalleryId ? state.activeGalleryId === item.id : idx === 0) ? ' active' : '');
       btn.title = item.prompt;
       const img = document.createElement('img');
       btn.appendChild(img);
-      apiFetch(`/api/image/gallery/${encodeURIComponent(item.id)}/file`)
-        .then((r) => r.blob())
-        .then((b) => {
-          img.src = URL.createObjectURL(b);
+      getGalleryBlobUrl(item.id)
+        .then((objUrl) => {
+          if (objUrl) img.src = objUrl;
         })
         .catch(() => {});
       btn.addEventListener('click', () => {
@@ -389,6 +431,15 @@
         }),
       });
 
+      if (!resp.ok) {
+        let detail = `HTTP ${resp.status}`;
+        try {
+          const errJson = await resp.json();
+          detail = errJson.error?.message || errJson.detail || detail;
+        } catch (_) {}
+        throw new Error(detail);
+      }
+
       const reader = resp.body.getReader();
       const decoder = new TextDecoder();
       let buffer = '';
@@ -435,6 +486,7 @@
     const loras = Object.entries(state.loraWeights).map(([name, scale]) => ({ name, scale }));
     const maskB64 = state.imgTask === 'inpaint' ? els.maskCanvas.toDataURL('image/png') : '';
 
+    els.imgErrorBanner.classList.add('hidden');
     els.btnGenerateImg.disabled = true;
     els.imgProgressBar.classList.remove('hidden');
     els.imgProgressFill.style.width = '0%';
@@ -461,12 +513,24 @@
           strength: parseFloat(document.getElementById('param-strength').value),
         }),
       });
+      if (!resp.ok) {
+        let msg = `Không thể tạo job (HTTP ${resp.status})`;
+        try {
+          const errData = await resp.json();
+          msg = errData.detail?.[0]?.msg || errData.detail || msg;
+        } catch (_) {}
+        throw new Error(typeof msg === 'string' ? msg : JSON.stringify(msg));
+      }
       const job = await resp.json();
+      if (!job.job_id) throw new Error('Phản hồi thiếu job_id.');
       state.activeJobId = job.job_id;
 
       while (true) {
         await new Promise((r) => setTimeout(r, 350));
         const jr = await apiFetch(`/api/image/jobs/${encodeURIComponent(state.activeJobId)}`);
+        if (!jr.ok) {
+          throw new Error(`Không thể đọc tiến độ (HTTP ${jr.status})`);
+        }
         const status = await jr.json();
         const pct = Math.round((status.progress || 0) * 100);
         els.imgProgressFill.style.width = `${pct}%`;
@@ -483,10 +547,13 @@
           break;
         }
         if (status.status === 'cancelled' || status.status === 'error') {
-          if (status.error) alert(`Lỗi sinh ảnh: ${status.error}`);
+          if (status.error) throw new Error(status.error);
           break;
         }
       }
+    } catch (err) {
+      els.imgErrorBanner.textContent = `Lỗi tạo ảnh: ${err.message}`;
+      els.imgErrorBanner.classList.remove('hidden');
     } finally {
       els.btnGenerateImg.disabled = false;
       els.imgProgressBar.classList.add('hidden');
