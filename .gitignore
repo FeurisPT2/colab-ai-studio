@@ -1,0 +1,13 @@
+.venv/
+.superpowers/
+.agents/
+skills-lock.json
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+dist/
+build/
+tmp/
+studio_gallery/
+*.log
