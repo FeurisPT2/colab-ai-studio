@@ -1,0 +1,2 @@
+# Text mode uses prebuilt llama-server CUDA binaries downloaded at runtime.
+# Optional fallback packages can be added here if compiling bindings.
