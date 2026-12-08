@@ -155,3 +155,44 @@ def test_harbinger_and_muse_presets_present():
     nb_text = Path("launcher.ipynb").read_text(encoding="utf-8")
     assert "LatitudeGames/Harbinger-24B-GGUF" in nb_text
     assert "LatitudeGames/Muse-12B-GGUF" in nb_text
+
+
+def test_four_model_types_and_vision_mmproj_resolution():
+    from app.presets import MODEL_TYPES, PRESETS_BY_TYPE, list_models_for_type, resolve_model_selection
+
+    assert tuple(MODEL_TYPES) == ("TEXT", "INSTRUCT", "VISION", "IMAGE")
+    for t in MODEL_TYPES:
+        assert len(PRESETS_BY_TYPE[t]) >= 7
+        assert len(list_models_for_type(t)) == len(PRESETS_BY_TYPE[t])
+
+    for name, p in PRESETS_BY_TYPE["VISION"].items():
+        assert p["mode"] == "text", name
+        assert p["mmproj_source"], f"Missing mmproj_source on {name}"
+
+    for name, p in PRESETS_BY_TYPE["IMAGE"].items():
+        assert p["mode"] == "image", name
+
+    nb_path = Path("launcher.ipynb")
+    data = json.loads(nb_path.read_text(encoding="utf-8"))
+    cell1 = "".join(data["cells"][1]["source"])
+    assert "MODEL_TYPE" in cell1
+    assert "PRESETS_BY_TYPE" in cell1
+    assert "TEXT_MODEL" in cell1
+    assert "INSTRUCT_MODEL" in cell1
+    assert "VISION_MODEL" in cell1
+    assert "IMAGE_MODEL" in cell1
+
+    ns_vis = {}
+    exec(
+        cell1.replace('MODEL_TYPE = "TEXT"', 'MODEL_TYPE = "VISION"', 1),
+        ns_vis,
+    )
+    assert ns_vis["MODE"] == "text"
+    assert "mmproj" in ns_vis["MMPROJ_SOURCE"].lower()
+
+    ns_img = {}
+    exec(
+        cell1.replace('MODEL_TYPE = "TEXT"', 'MODEL_TYPE = "IMAGE"', 1),
+        ns_img,
+    )
+    assert ns_img["MODE"] == "image"

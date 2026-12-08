@@ -29,6 +29,17 @@ def _derive_model_id(cfg: RuntimeConfig) -> str:
     return tail or "local-model"
 
 
+def _pick_by_cuda_version(pool: list[dict[str, Any]], cuda_major_minor: str) -> dict[str, Any]:
+    exact = [a for a in pool if f"cuda-{cuda_major_minor}" in a.get("name", "").lower() or cuda_major_minor in a.get("name", "")]
+    if exact:
+        return exact[0]
+    major = cuda_major_minor.split(".", 1)[0]
+    same_major = [a for a in pool if f"cuda-{major}." in a.get("name", "").lower()]
+    if same_major:
+        return same_major[0]
+    return pool[0]
+
+
 def match_cuda_release_asset(
     assets: list[dict[str, Any]],
     cuda_major_minor: str = "12.4",
@@ -56,9 +67,26 @@ def match_cuda_release_asset(
 
     llama_pref = [a for a in candidates if a.get("name", "").lower().startswith("llama-")]
     pool = llama_pref or candidates
-    exact = [a for a in pool if cuda_major_minor in a.get("name", "")]
-    chosen = exact[0] if exact else pool[0]
-    return chosen.get("browser_download_url")
+    return _pick_by_cuda_version(pool, cuda_major_minor).get("browser_download_url")
+
+
+def match_cudart_release_asset(
+    assets: list[dict[str, Any]],
+    cuda_major_minor: str = "12.4",
+) -> str | None:
+    """Pick companion cudart-llama Ubuntu CUDA archive matching the chosen CUDA major version."""
+    pool = [
+        a
+        for a in assets
+        if a.get("name", "").lower().endswith((".tar.gz", ".zip"))
+        and a.get("name", "").lower().startswith("cudart-")
+        and "ubuntu" in a.get("name", "").lower()
+        and "cuda" in a.get("name", "").lower()
+        and "x64" in a.get("name", "").lower()
+    ]
+    if not pool:
+        return None
+    return _pick_by_cuda_version(pool, cuda_major_minor).get("browser_download_url")
 
 
 def build_llama_server_cmd(
@@ -123,6 +151,24 @@ def _detect_cuda_version() -> str:
     return "12.4"
 
 
+def _download_and_extract(asset_url: str, install_dir: Path) -> None:
+    archive_path = install_dir / Path(asset_url).name
+    part_path = archive_path.with_suffix(archive_path.suffix + ".part")
+    with httpx.stream("GET", asset_url, follow_redirects=True, timeout=180.0) as dl:
+        dl.raise_for_status()
+        with part_path.open("wb") as fh:
+            for chunk in dl.iter_bytes(chunk_size=1024 * 1024):
+                fh.write(chunk)
+    part_path.replace(archive_path)
+
+    if archive_path.name.endswith(".tar.gz"):
+        with tarfile.open(archive_path, "r:gz") as tf:
+            tf.extractall(install_dir, filter="data")
+    elif archive_path.name.endswith(".zip"):
+        with zipfile.ZipFile(archive_path, "r") as zf:
+            zf.extractall(install_dir)
+
+
 def ensure_llama_server_binary() -> str:
     """Locate or atomically download prebuilt llama-server binary into ~/.local/bin/llama-cpp."""
     override = os.environ.get("LLAMA_SERVER_BIN", "").strip()
@@ -142,30 +188,29 @@ def ensure_llama_server_binary() -> str:
 
     cuda_ver = _detect_cuda_version()
     resp = httpx.get(
-        "https://api.github.com/repos/ggml-org/llama.cpp/releases/latest",
+        "https://api.github.com/repos/ggml-org/llama.cpp/releases?per_page=10",
         headers={"Accept": "application/vnd.github+json", "User-Agent": "cloud-ai-studio"},
         timeout=30.0,
     )
     resp.raise_for_status()
-    asset_url = match_cuda_release_asset(resp.json().get("assets", []), cuda_major_minor=cuda_ver)
+    releases = resp.json()
+
+    asset_url: str | None = None
+    cudart_url: str | None = None
+    for rel in releases if isinstance(releases, list) else [releases]:
+        assets = rel.get("assets", [])
+        candidate = match_cuda_release_asset(assets, cuda_major_minor=cuda_ver)
+        if candidate:
+            asset_url = candidate
+            cudart_url = match_cudart_release_asset(assets, cuda_major_minor=cuda_ver)
+            break
+
     if not asset_url:
         raise RuntimeError("Could not locate a compatible Linux CUDA llama-server release asset.")
 
-    archive_path = install_dir / Path(asset_url).name
-    part_path = archive_path.with_suffix(archive_path.suffix + ".part")
-    with httpx.stream("GET", asset_url, follow_redirects=True, timeout=180.0) as dl:
-        dl.raise_for_status()
-        with part_path.open("wb") as fh:
-            for chunk in dl.iter_bytes(chunk_size=1024 * 1024):
-                fh.write(chunk)
-    part_path.replace(archive_path)
-
-    if archive_path.name.endswith(".tar.gz"):
-        with tarfile.open(archive_path, "r:gz") as tf:
-            tf.extractall(install_dir, filter="data")
-    elif archive_path.name.endswith(".zip"):
-        with zipfile.ZipFile(archive_path, "r") as zf:
-            zf.extractall(install_dir)
+    if cudart_url:
+        _download_and_extract(cudart_url, install_dir)
+    _download_and_extract(asset_url, install_dir)
 
     found = list(install_dir.rglob("llama-server"))
     if not found:

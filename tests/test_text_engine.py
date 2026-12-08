@@ -143,3 +143,16 @@ async def test_text_engine_drains_stdout_and_handles_non_json_and_stream_errors(
     joined = b"".join(chunks)
     assert b'"error"' in joined
     assert b"data: [DONE]" in joined
+
+
+def test_match_cuda_release_prefers_same_major_and_finds_cudart():
+    from app.engines.text_engine import match_cudart_release_asset
+
+    assets = [
+        {"name": "cudart-llama-b13056-bin-ubuntu-cuda-12.8-x64.tar.gz", "browser_download_url": "https://x/cudart-12.8.tar.gz"},
+        {"name": "cudart-llama-b13056-bin-ubuntu-cuda-13.5-x64.tar.gz", "browser_download_url": "https://x/cudart-13.5.tar.gz"},
+        {"name": "llama-b13056-bin-ubuntu-cuda-13.5-x64.tar.gz", "browser_download_url": "https://x/llama-13.5.tar.gz"},
+        {"name": "llama-b13056-bin-ubuntu-cuda-12.8-x64.tar.gz", "browser_download_url": "https://x/llama-12.8.tar.gz"},
+    ]
+    assert match_cuda_release_asset(assets, "12.4") == "https://x/llama-12.8.tar.gz"
+    assert match_cudart_release_asset(assets, "12.4") == "https://x/cudart-12.8.tar.gz"

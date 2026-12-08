@@ -10,7 +10,14 @@ ROOT_DIR = Path(__file__).resolve().parent.parent
 if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
-from app.presets import CUSTOM_PRESET_LABEL, MODEL_MODS, MODEL_PRESETS, NO_MOD_LABEL
+from app.presets import (
+    CUSTOM_PRESET_LABEL,
+    MODEL_MODS,
+    MODEL_PRESETS,
+    MODEL_TYPES,
+    NO_MOD_LABEL,
+    PRESETS_BY_TYPE,
+)
 
 
 def _lines(text: str) -> list[str]:
@@ -19,29 +26,34 @@ def _lines(text: str) -> list[str]:
 
 
 def _build_cell_1() -> str:
-    options = [CUSTOM_PRESET_LABEL, *MODEL_PRESETS.keys()]
-    mod_options = [NO_MOD_LABEL, *MODEL_MODS.keys()]
-    default_preset = next(iter(MODEL_PRESETS.keys()))
-    options_json = json.dumps(options, ensure_ascii=False)
-    mod_options_json = json.dumps(mod_options, ensure_ascii=False)
-    catalog_json = json.dumps(MODEL_PRESETS, indent=2, ensure_ascii=False)
-    mod_catalog_json = json.dumps(MODEL_MODS, indent=2, ensure_ascii=False)
+    text_opts = [*PRESETS_BY_TYPE["TEXT"].keys(), CUSTOM_PRESET_LABEL]
+    instruct_opts = [*PRESETS_BY_TYPE["INSTRUCT"].keys(), CUSTOM_PRESET_LABEL]
+    vision_opts = [*PRESETS_BY_TYPE["VISION"].keys(), CUSTOM_PRESET_LABEL]
+    image_opts = [*PRESETS_BY_TYPE["IMAGE"].keys(), CUSTOM_PRESET_LABEL]
 
-    return f'''# @title 1. Cấu hình phiên chạy (chọn nhanh Preset, Model MOD hoặc Custom)
-MODEL_PRESET = {json.dumps(default_preset, ensure_ascii=False)}  # @param {options_json}
-MODEL_MOD = {json.dumps(NO_MOD_LABEL, ensure_ascii=False)}  # @param {mod_options_json}
+    by_type_json = json.dumps(PRESETS_BY_TYPE, indent=2, ensure_ascii=False)
 
-# --- Chỉ dùng 4 dòng dưới khi MODEL_MOD="{NO_MOD_LABEL}" và MODEL_PRESET="{CUSTOM_PRESET_LABEL}" ---
+    return f'''# @title 1. Chọn loại Model (TEXT / INSTRUCT / VISION / IMAGE) & Model chạy
+MODEL_TYPE = "TEXT"  # @param ["TEXT", "INSTRUCT", "VISION", "IMAGE"]
+USE_INTERACTIVE_PICKER = True  # @param {{type:"boolean"}}
+
+# --- Chọn model tương ứng với MODEL_TYPE bên trên (dùng khi Run All hoặc không bấm widget) ---
+TEXT_MODEL = {json.dumps(text_opts[0], ensure_ascii=False)}  # @param {json.dumps(text_opts, ensure_ascii=False)}
+INSTRUCT_MODEL = {json.dumps(instruct_opts[0], ensure_ascii=False)}  # @param {json.dumps(instruct_opts, ensure_ascii=False)}
+VISION_MODEL = {json.dumps(vision_opts[0], ensure_ascii=False)}  # @param {json.dumps(vision_opts, ensure_ascii=False)}
+IMAGE_MODEL = {json.dumps(image_opts[0], ensure_ascii=False)}  # @param {json.dumps(image_opts, ensure_ascii=False)}
+
+# --- Chỉ dùng 5 dòng dưới khi chọn "{CUSTOM_PRESET_LABEL}" ---
 MODE = "text"  # @param ["text", "image"]
 MODEL_SOURCE = "Qwen/Qwen2.5-14B-Instruct-GGUF"  # @param {{type:"string"}}
 MODEL_FILE = "*Q4_K_M.gguf"  # @param {{type:"string"}}
 MODEL_FAMILY = "auto"  # @param ["auto", "sd15", "sdxl", "flux"]
-
-# --- Tùy chọn VLM & LoRA (dùng chung cho cả Preset, Model MOD lẫn Custom) ---
 MMPROJ_SOURCE = ""  # @param {{type:"string"}}
+
+# --- LoRA (tùy chọn cho cả Text GGUF lẫn Image) ---
 LORAS = ""  # @param {{type:"string"}}
 
-# --- Tham số Text LLM ---
+# --- Tham số Text / Instruct / Vision ---
 CTX_SIZE = 8192  # @param {{type:"integer"}}
 N_GPU_LAYERS = -1  # @param {{type:"integer"}}
 FLASH_ATTN = True  # @param {{type:"boolean"}}
@@ -59,29 +71,76 @@ API_KEY = ""  # @param {{type:"string"}}
 USE_GDRIVE_CACHE = True  # @param {{type:"boolean"}}
 REPO_URL = "https://github.com/FeurisPT2/colab-ai-studio.git"  # @param {{type:"string"}}
 
-PRESET_CATALOG = {catalog_json}
+PRESETS_BY_TYPE = {by_type_json}
 
-MODEL_MOD_CATALOG = {mod_catalog_json}
+PRESET_CATALOG = {{k: v for _grp in PRESETS_BY_TYPE.values() for k, v in _grp.items() if not k.startswith(("[AtomicChat]", "[Kobold]", "[HauhauCS]"))}}
+MODEL_MOD_CATALOG = {{k: v for _grp in PRESETS_BY_TYPE.values() for k, v in _grp.items() if k.startswith(("[AtomicChat]", "[Kobold]", "[HauhauCS]"))}}
+MODEL_MOD = {json.dumps(NO_MOD_LABEL, ensure_ascii=False)}
 
-if MODEL_MOD in MODEL_MOD_CATALOG:
-    _selected = MODEL_MOD_CATALOG[MODEL_MOD]
-    MODE = _selected["mode"]
-    MODEL_SOURCE = _selected["model_source"]
-    MODEL_FILE = _selected["model_file"]
-    MODEL_FAMILY = _selected["model_family"]
-    _active_label = MODEL_MOD
-elif MODEL_PRESET in PRESET_CATALOG:
-    _selected = PRESET_CATALOG[MODEL_PRESET]
-    MODE = _selected["mode"]
-    MODEL_SOURCE = _selected["model_source"]
-    MODEL_FILE = _selected["model_file"]
-    MODEL_FAMILY = _selected["model_family"]
-    _active_label = MODEL_PRESET
-else:
-    _active_label = CUSTOM_PRESET_LABEL
+_TYPE_TO_VAR = {{
+    "TEXT": TEXT_MODEL,
+    "INSTRUCT": INSTRUCT_MODEL,
+    "VISION": VISION_MODEL,
+    "IMAGE": IMAGE_MODEL,
+}}
+MODEL_PRESET = _TYPE_TO_VAR.get(MODEL_TYPE, TEXT_MODEL)
 
-print(f"Đang chọn: {{_active_label}}")
-print(f"Đã chốt: MODE={{MODE}} | MODEL={{MODEL_SOURCE}} | FILE={{MODEL_FILE or '(repo)'}} | FAMILY={{MODEL_FAMILY}}")
+def _apply_model_selection(mtype, mname):
+    global MODEL_TYPE, MODEL_PRESET, MODE, MODEL_SOURCE, MODEL_FILE, MODEL_FAMILY, MMPROJ_SOURCE
+    MODEL_TYPE = mtype
+    MODEL_PRESET = mname
+    _cat = PRESETS_BY_TYPE.get(mtype, {{}})
+    if mname in _cat:
+        _p = _cat[mname]
+        MODE = _p["mode"]
+        MODEL_SOURCE = _p["model_source"]
+        MODEL_FILE = _p["model_file"]
+        MODEL_FAMILY = _p["model_family"]
+        MMPROJ_SOURCE = _p.get("mmproj_source", "")
+
+_apply_model_selection(MODEL_TYPE, MODEL_PRESET)
+
+def _print_selection_summary():
+    print(f"Loại: {{MODEL_TYPE}} | Model: {{MODEL_PRESET}}")
+    print(f"Đã chốt: MODE={{MODE}} | MODEL={{MODEL_SOURCE}} | FILE={{MODEL_FILE or '(repo)'}} | FAMILY={{MODEL_FAMILY}} | MMPROJ={{MMPROJ_SOURCE or 'none'}}")
+
+_print_selection_summary()
+
+if USE_INTERACTIVE_PICKER:
+    try:
+        import ipywidgets as _w
+        from IPython.display import display as _display
+
+        _type_dd = _w.Dropdown(options=list(PRESETS_BY_TYPE.keys()), value=MODEL_TYPE, description="Loại Model:")
+        _model_dd = _w.Dropdown(
+            options=[*PRESETS_BY_TYPE[MODEL_TYPE].keys(), {json.dumps(CUSTOM_PRESET_LABEL, ensure_ascii=False)}],
+            value=MODEL_PRESET if MODEL_PRESET in PRESETS_BY_TYPE[MODEL_TYPE] else {json.dumps(CUSTOM_PRESET_LABEL, ensure_ascii=False)},
+            description="Chọn Model:",
+            layout=_w.Layout(width="90%"),
+        )
+        _out = _w.Output()
+
+        def _on_type_change(change):
+            if change["name"] != "value":
+                return
+            t = change["new"]
+            opts = [*PRESETS_BY_TYPE[t].keys(), {json.dumps(CUSTOM_PRESET_LABEL, ensure_ascii=False)}]
+            _model_dd.options = opts
+            _model_dd.value = opts[0]
+
+        def _on_model_change(change):
+            if change["name"] != "value":
+                return
+            _apply_model_selection(_type_dd.value, change["new"])
+            with _out:
+                _out.clear_output(wait=True)
+                _print_selection_summary()
+
+        _type_dd.observe(_on_type_change, names="value")
+        _model_dd.observe(_on_model_change, names="value")
+        _display(_w.VBox([_type_dd, _model_dd, _out]))
+    except Exception:
+        pass
 '''
 
 CELL_2 = '''# @title 2. Chuẩn bị môi trường & cài đặt theo chế độ
