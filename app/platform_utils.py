@@ -295,7 +295,12 @@ def _resolve_hf_file(repo_id: str, pattern: str, cache_dir: Path, token: str | N
     if any(ch in pattern for ch in "*?[]"):
         api = HfApi(token=token)
         files = api.list_repo_files(repo_id=repo_id)
-        matches = [f for f in files if fnmatch.fnmatch(f, pattern) or fnmatch.fnmatch(Path(f).name, pattern)]
+        pat_low = pattern.lower()
+        matches = [
+            f
+            for f in files
+            if fnmatch.fnmatch(f.lower(), pat_low) or fnmatch.fnmatch(Path(f).name.lower(), pat_low)
+        ]
         if not matches:
             raise FileNotFoundError(f"No file matching '{pattern}' found in HF repo '{repo_id}'.")
         exact_filename = sorted(matches)[0]

@@ -3,7 +3,14 @@
 from __future__ import annotations
 
 import json
+import sys
 from pathlib import Path
+
+ROOT_DIR = Path(__file__).resolve().parent.parent
+if str(ROOT_DIR) not in sys.path:
+    sys.path.insert(0, str(ROOT_DIR))
+
+from app.presets import CUSTOM_PRESET_LABEL, MODEL_PRESETS
 
 
 def _lines(text: str) -> list[str]:
@@ -11,33 +18,54 @@ def _lines(text: str) -> list[str]:
     return [line + "\n" for line in stripped.splitlines()]
 
 
-CELL_1 = '''# @title 1. Cấu hình phiên chạy (chỉ chọn 1 lần ở đây)
+def _build_cell_1() -> str:
+    options = [CUSTOM_PRESET_LABEL, *MODEL_PRESETS.keys()]
+    default_preset = next(iter(MODEL_PRESETS.keys()))
+    options_json = json.dumps(options, ensure_ascii=False)
+    catalog_json = json.dumps(MODEL_PRESETS, indent=2, ensure_ascii=False)
+
+    return f'''# @title 1. Cấu hình phiên chạy (chọn nhanh Preset hoặc Custom)
+MODEL_PRESET = {json.dumps(default_preset, ensure_ascii=False)}  # @param {options_json}
+
+# --- Chỉ dùng 4 dòng dưới khi chọn "{CUSTOM_PRESET_LABEL}" ---
 MODE = "text"  # @param ["text", "image"]
-MODEL_SOURCE = "Qwen/Qwen2.5-14B-Instruct-GGUF"  # @param {type:"string"}
-MODEL_FILE = "*Q4_K_M.gguf"  # @param {type:"string"}
+MODEL_SOURCE = "Qwen/Qwen2.5-14B-Instruct-GGUF"  # @param {{type:"string"}}
+MODEL_FILE = "*Q4_K_M.gguf"  # @param {{type:"string"}}
 MODEL_FAMILY = "auto"  # @param ["auto", "sd15", "sdxl", "flux"]
-MMPROJ_SOURCE = ""  # @param {type:"string"}
-LORAS = ""  # @param {type:"string"}
+
+# --- Tùy chọn VLM & LoRA (dùng chung cho cả Preset lẫn Custom) ---
+MMPROJ_SOURCE = ""  # @param {{type:"string"}}
+LORAS = ""  # @param {{type:"string"}}
 
 # --- Tham số Text LLM ---
-CTX_SIZE = 8192  # @param {type:"integer"}
-N_GPU_LAYERS = -1  # @param {type:"integer"}
-FLASH_ATTN = True  # @param {type:"boolean"}
+CTX_SIZE = 8192  # @param {{type:"integer"}}
+N_GPU_LAYERS = -1  # @param {{type:"integer"}}
+FLASH_ATTN = True  # @param {{type:"boolean"}}
 KV_CACHE_TYPE = "q8_0"  # @param ["f16", "q8_0", "q4_0"]
-ENABLE_EMBEDDINGS = False  # @param {type:"boolean"}
+ENABLE_EMBEDDINGS = False  # @param {{type:"boolean"}}
 
 # --- Tham số Tạo ảnh ---
 QUANTIZATION = "auto"  # @param ["auto", "none", "nf4"]
 CPU_OFFLOAD = "auto"  # @param ["auto", "always", "never"]
-FLUX_COMPONENTS_REPO = "black-forest-labs/FLUX.1-schnell"  # @param {type:"string"}
+FLUX_COMPONENTS_REPO = "black-forest-labs/FLUX.1-schnell"  # @param {{type:"string"}}
 
 # --- Hạ tầng & Kết nối ---
 TUNNEL_PROVIDER = "cloudflared"  # @param ["cloudflared", "ngrok", "none"]
-API_KEY = ""  # @param {type:"string"}
-USE_GDRIVE_CACHE = True  # @param {type:"boolean"}
-REPO_URL = "https://github.com/FeurisPT2/colab-ai-studio.git"  # @param {type:"string"}
+API_KEY = ""  # @param {{type:"string"}}
+USE_GDRIVE_CACHE = True  # @param {{type:"boolean"}}
+REPO_URL = "https://github.com/FeurisPT2/colab-ai-studio.git"  # @param {{type:"string"}}
 
-print(f"Đã cấu hình MODE={MODE} | MODEL={MODEL_SOURCE}")
+PRESET_CATALOG = {catalog_json}
+
+if MODEL_PRESET in PRESET_CATALOG:
+    _selected = PRESET_CATALOG[MODEL_PRESET]
+    MODE = _selected["mode"]
+    MODEL_SOURCE = _selected["model_source"]
+    MODEL_FILE = _selected["model_file"]
+    MODEL_FAMILY = _selected["model_family"]
+
+print(f"Preset: {{MODEL_PRESET}}")
+print(f"Đã chốt: MODE={{MODE}} | MODEL={{MODEL_SOURCE}} | FILE={{MODEL_FILE or '(repo)'}} | FAMILY={{MODEL_FAMILY}}")
 '''
 
 CELL_2 = '''# @title 2. Chuẩn bị môi trường & cài đặt theo chế độ
@@ -206,7 +234,7 @@ def build_notebook(out_path: Path) -> None:
             "execution_count": None,
             "metadata": {"cellView": "form"},
             "outputs": [],
-            "source": _lines(CELL_1),
+            "source": _lines(_build_cell_1()),
         },
         {
             "cell_type": "code",
