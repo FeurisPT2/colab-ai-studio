@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Cloud AI Studio</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=Bricolage+Grotesque:wght@600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div id="app-shell" class="studio-shell">
+    <!-- Left 52px Icon Rail -->
+    <nav class="icon-rail" aria-label="Điều hướng chính">
+      <div class="rail-brand" title="Cloud AI Studio">CS</div>
+      <button type="button" class="rail-btn active" data-rail-tab="workspace" title="Không gian làm việc" aria-label="Không gian làm việc">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="3" y="4" width="18" height="16" rx="2" />
+          <path d="M8 10h8M8 14h5" />
+        </svg>
+      </button>
+      <button type="button" class="rail-btn" data-rail-tab="inspector" title="Bảng thông số" aria-label="Mở hoặc đóng bảng thông số">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6" />
+        </svg>
+      </button>
+      <button type="button" class="rail-btn" id="btn-change-key" title="Đổi API Key" aria-label="Đổi API Key">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="7.5" cy="15.5" r="4.5" />
+          <path d="m21 2-9.6 9.6M15.5 7.5l3 3L22 7l-3-3" />
+        </svg>
+      </button>
+    </nav>
+
+    <!-- Main Center Stage -->
+    <main class="main-stage">
+      <header class="stage-header">
+        <div class="model-identity">
+          <span class="status-dot" id="status-dot" aria-hidden="true"></span>
+          <h1 id="model-title" class="model-title">Đang kết nối...</h1>
+          <span id="mode-badge" class="mode-badge">--</span>
+        </div>
+        <div class="header-actions">
+          <span id="lora-summary-pill" class="header-pill hidden">0 LoRA</span>
+          <button type="button" id="btn-toggle-inspector" class="btn-secondary">Ẩn thông số</button>
+        </div>
+      </header>
+
+      <!-- TEXT MODE WORKBENCH -->
+      <section id="text-workbench" class="workbench hidden" aria-label="Trò chuyện Text LLM">
+        <div id="chat-feed" class="chat-feed" aria-live="polite">
+          <div class="empty-stage">
+            <h2>Sẵn sàng trò chuyện và kiểm thử API</h2>
+            <p>Nhập câu hỏi bên dưới hoặc sao chép thông số kết nối ở cột phải để gắn thẳng vào Unsloth Studio.</p>
+          </div>
+        </div>
+
+        <form id="chat-form" class="composer-bar">
+          <div id="vision-preview-row" class="vision-preview-row hidden">
+            <img id="vision-preview-img" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" alt="Ảnh đính kèm" />
+            <button type="button" id="btn-clear-vision" class="btn-ghost">Gỡ ảnh</button>
+          </div>
+          <div class="composer-row">
+            <label id="vision-upload-label" class="btn-icon hidden" title="Đính kèm ảnh cho VLM">
+              <input type="file" id="vision-file-input" accept="image/*" hidden />
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="3" y="3" width="18" height="18" rx="2" />
+                <circle cx="8.5" cy="8.5" r="1.5" />
+                <path d="m21 15-5-5L5 21" />
+              </svg>
+            </label>
+            <textarea id="chat-input" rows="1" placeholder="Nhập tin nhắn (Enter để gửi, Shift+Enter xuống dòng)..."></textarea>
+            <div class="composer-btns">
+              <button type="button" id="btn-regen-chat" class="btn-secondary hidden">Tạo lại</button>
+              <button type="button" id="btn-stop-chat" class="btn-danger hidden">Dừng</button>
+              <button type="submit" id="btn-send-chat" class="btn-primary">Gửi tin nhắn</button>
+            </div>
+          </div>
+        </form>
+      </section>
+
+      <!-- IMAGE MODE WORKBENCH -->
+      <section id="image-workbench" class="workbench hidden" aria-label="Phòng tối tạo ảnh">
+        <div class="darkroom-viewport">
+          <div id="image-stage-box" class="image-stage-box">
+            <div id="image-placeholder" class="empty-stage">
+              <h2>Phòng tối tạo ảnh đã sẵn sàng</h2>
+              <p>Nhập mô tả ảnh bên dưới, chỉnh trọng số LoRA ở cột phải rồi bấm Tạo ảnh.</p>
+            </div>
+            <img id="active-generated-img" class="active-image hidden" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" alt="Ảnh vừa tạo" />
+          </div>
+
+          <div id="image-progress-bar" class="progress-panel hidden">
+            <div class="progress-meta">
+              <span id="image-progress-label">Đang xử lý...</span>
+              <button type="button" id="btn-cancel-image" class="btn-danger">Hủy tạo ảnh</button>
+            </div>
+            <div class="bar-track"><div id="image-progress-fill" class="bar-fill"></div></div>
+          </div>
+
+          <div id="image-meta-actions" class="image-meta-actions hidden">
+            <span id="active-image-meta" class="mono-meta"></span>
+            <div class="meta-btn-group">
+              <button type="button" id="btn-reuse-seed" class="btn-secondary">Dùng lại Seed</button>
+              <button type="button" id="btn-send-to-img2img" class="btn-secondary">Đưa sang Img2Img</button>
+              <a id="btn-download-png" class="btn-primary" download="generated.png">Tải xuống PNG</a>
+            </div>
+          </div>
+
+          <div id="gallery-strip" class="gallery-strip" aria-label="Thư viện ảnh trong phiên"></div>
+        </div>
+
+        <form id="image-form" class="image-dock">
+          <div class="prompt-fields">
+            <textarea id="img-prompt" rows="2" placeholder="Nhập mô tả ảnh muốn tạo (Prompt)..."></textarea>
+            <input id="img-neg-prompt" type="text" placeholder="Thành phần cần tránh (Negative prompt, tùy chọn)..." />
+          </div>
+          <button type="submit" id="btn-generate-img" class="btn-primary btn-tall">Tạo ảnh</button>
+        </form>
+      </section>
+    </main>
+
+    <!-- Right 320px Inspector -->
+    <aside id="inspector-panel" class="inspector-panel" aria-label="Bảng thông số và kết nối">
+      <div class="inspector-card">
+        <div class="metric-row">
+          <span class="card-heading">VRAM GPU</span>
+          <span id="vram-text" class="mono-val">-- / -- GB</span>
+        </div>
+        <div class="bar-track"><div id="vram-bar-fill" class="bar-fill bar-amber"></div></div>
+        <div id="perf-text" class="sub-meta">Chờ thống kê hiệu năng</div>
+      </div>
+
+      <!-- TEXT INSPECTOR CONTROLS -->
+      <div id="text-inspector" class="inspector-section hidden">
+        <div class="inspector-card">
+          <h3 class="card-heading">System Prompt</h3>
+          <textarea id="sys-prompt" rows="3" placeholder="Hướng dẫn vai trò cho mô hình..."></textarea>
+        </div>
+
+        <div class="inspector-card">
+          <h3 class="card-heading">Tham số sinh chữ</h3>
+          <div class="slider-field">
+            <label for="param-temp"><span>Temperature</span><span id="val-temp" class="mono-val">0.70</span></label>
+            <input id="param-temp" type="range" min="0" max="2" step="0.05" value="0.70" />
+          </div>
+          <div class="slider-field">
+            <label for="param-top-p"><span>Top P</span><span id="val-top-p" class="mono-val">0.90</span></label>
+            <input id="param-top-p" type="range" min="0.05" max="1" step="0.05" value="0.90" />
+          </div>
+          <div class="slider-field">
+            <label for="param-max-tokens"><span>Max Tokens</span><span id="val-max-tokens" class="mono-val">2048</span></label>
+            <input id="param-max-tokens" type="range" min="128" max="8192" step="128" value="2048" />
+          </div>
+          <div class="slider-field">
+            <label for="param-rep"><span>Repeat Penalty</span><span id="val-rep" class="mono-val">1.05</span></label>
+            <input id="param-rep" type="range" min="1" max="1.5" step="0.05" value="1.05" />
+          </div>
+        </div>
+
+        <div class="inspector-card" id="unsloth-card">
+          <h3 class="card-heading">Kết nối Unsloth Studio</h3>
+          <div id="unsloth-url-box" class="mono-box">--</div>
+          <div id="unsloth-key-box" class="mono-box">--</div>
+          <div class="card-btn-stack">
+            <button type="button" id="btn-copy-unsloth" class="btn-secondary">Sao chép cho Unsloth</button>
+            <button type="button" id="btn-test-unsloth" class="btn-secondary">Kiểm tra API</button>
+          </div>
+          <div id="unsloth-test-status" class="sub-meta"></div>
+        </div>
+      </div>
+
+      <!-- IMAGE INSPECTOR CONTROLS -->
+      <div id="image-inspector" class="inspector-section hidden">
+        <div class="inspector-card">
+          <h3 class="card-heading">Luồng sinh ảnh</h3>
+          <div class="seg-tabs" role="tablist">
+            <button type="button" class="seg-tab active" data-img-task="txt2img">Txt2Img</button>
+            <button type="button" class="seg-tab" data-img-task="img2img">Img2Img</button>
+            <button type="button" class="seg-tab" data-img-task="inpaint">Inpaint</button>
+          </div>
+
+          <div id="img2img-controls" class="sub-panel hidden">
+            <label class="file-drop">
+              <input id="init-image-input" type="file" accept="image/*" hidden />
+              <span>Chọn ảnh gốc từ máy</span>
+            </label>
+            <div class="slider-field">
+              <label for="param-strength"><span>Độ biến đổi (Strength)</span><span id="val-strength" class="mono-val">0.75</span></label>
+              <input id="param-strength" type="range" min="0.05" max="1" step="0.05" value="0.75" />
+            </div>
+          </div>
+
+          <div id="inpaint-controls" class="sub-panel hidden">
+            <div class="mask-toolbar">
+              <button type="button" id="btn-mask-brush" class="btn-secondary active-tool">Cọ vẽ</button>
+              <button type="button" id="btn-mask-eraser" class="btn-secondary">Tẩy</button>
+              <button type="button" id="btn-mask-clear" class="btn-secondary">Xóa mask</button>
+            </div>
+            <div class="slider-field">
+              <label for="param-brush"><span>Cỡ nét cọ</span><span id="val-brush" class="mono-val">24 px</span></label>
+              <input id="param-brush" type="range" min="4" max="80" step="2" value="24" />
+            </div>
+            <div class="canvas-wrap">
+              <canvas id="maskCanvas" width="256" height="256"></canvas>
+            </div>
+          </div>
+        </div>
+
+        <div class="inspector-card" id="lora-sliders-card">
+          <h3 class="card-heading">LoRA đang nạp</h3>
+          <div id="lora-sliders-list" class="lora-list">
+            <div class="sub-meta">Không có LoRA nào được cấu hình.</div>
+          </div>
+        </div>
+
+        <div class="inspector-card">
+          <h3 class="card-heading">Thông số ảnh</h3>
+          <label class="select-field">
+            <span>Sampler</span>
+            <select id="param-sampler">
+              <option value="DPM++ 2M Karras">DPM++ 2M Karras</option>
+              <option value="Euler a">Euler a</option>
+              <option value="Euler">Euler</option>
+              <option value="DDIM">DDIM</option>
+              <option value="UniPC">UniPC</option>
+            </select>
+          </label>
+          <label class="select-field">
+            <span>Kích thước</span>
+            <select id="param-size">
+              <option value="1024x1024">1024 × 1024 (1:1)</option>
+              <option value="1280x720">1280 × 720 (16:9)</option>
+              <option value="720x1280">720 × 1280 (9:16)</option>
+              <option value="896x1152">896 × 1152 (3:4)</option>
+              <option value="512x512">512 × 512 (Nhanh)</option>
+            </select>
+          </label>
+          <div class="slider-field">
+            <label for="param-steps"><span>Steps</span><span id="val-steps" class="mono-val">24</span></label>
+            <input id="param-steps" type="range" min="1" max="60" step="1" value="24" />
+          </div>
+          <div class="slider-field">
+            <label for="param-cfg"><span>CFG Scale</span><span id="val-cfg" class="mono-val">7.0</span></label>
+            <input id="param-cfg" type="range" min="1" max="15" step="0.5" value="7.0" />
+          </div>
+          <div class="grid-2-inputs">
+            <label class="num-field">
+              <span>Seed (-1 ngẫu nhiên)</span>
+              <input id="param-seed" type="number" value="-1" />
+            </label>
+            <label class="num-field">
+              <span>Số ảnh (Batch)</span>
+              <input id="param-batch" type="number" min="1" max="4" value="1" />
+            </label>
+          </div>
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <!-- Auth Unlock Modal -->
+  <div id="auth-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="auth-modal-title">
+    <div class="modal-box">
+      <h2 id="auth-modal-title">Mở khóa Cloud AI Studio</h2>
+      <p>Nhập API Key được in ở Cell 4 của notebook để kết nối với máy chủ GPU.</p>
+      <form id="auth-form">
+        <input id="auth-key-input" type="password" placeholder="sk-colab-..." autocomplete="off" required />
+        <div id="auth-error" class="error-text hidden"></div>
+        <button type="submit" class="btn-primary">Mở khóa phiên làm việc</button>
+      </form>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

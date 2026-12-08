@@ -352,6 +352,14 @@ def create_app(
     if WEB_DIR.exists():
         app.mount("/assets", StaticFiles(directory=str(WEB_DIR)), name="web-assets")
 
+    @app.get("/styles.css")
+    async def serve_css():
+        return FileResponse(WEB_DIR / "styles.css", media_type="text/css")
+
+    @app.get("/app.js")
+    async def serve_js():
+        return FileResponse(WEB_DIR / "app.js", media_type="application/javascript")
+
     @app.get("/")
     async def serve_index():
         index_file = WEB_DIR / "index.html"
