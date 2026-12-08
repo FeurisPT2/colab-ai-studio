@@ -59,6 +59,18 @@ MODEL_PRESETS: dict[str, ModelPreset] = {
         "model_family": "auto",
     },
     # --- Roleplay / Creative Writing ---
+    "[Roleplay] Harbinger 24B Instruct (LatitudeGames IQ4_XS - RP/Dungeon 24B)": {
+        "mode": "text",
+        "model_source": "LatitudeGames/Harbinger-24B-GGUF",
+        "model_file": "Harbinger-24B-IQ4_XS.gguf",
+        "model_family": "auto",
+    },
+    "[Roleplay] Muse 12B Instruct (LatitudeGames Q4_K_M - Sáng tạo, mượt trên T4)": {
+        "mode": "text",
+        "model_source": "LatitudeGames/Muse-12B-GGUF",
+        "model_file": "Muse-12B-Q4_K_M.gguf",
+        "model_family": "auto",
+    },
     "[Roleplay] MN-12B Mag-Mell R1 (Roleplay đa thể loại)": {
         "mode": "text",
         "model_source": "bartowski/MN-12B-Mag-Mell-R1-GGUF",

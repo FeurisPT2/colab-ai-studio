@@ -145,3 +145,13 @@ def test_gemma4_presets_present_in_catalog_and_notebook():
     nb_text = Path("launcher.ipynb").read_text(encoding="utf-8")
     assert "unsloth/gemma-4-26B-A4B-it-GGUF" in nb_text
     assert "HauhauCS/Gemma-4-E4B-Uncensored-HauhauCS-Aggressive" in nb_text
+
+
+def test_harbinger_and_muse_presets_present():
+    from app.presets import MODEL_PRESETS
+
+    assert any(v["model_source"] == "LatitudeGames/Harbinger-24B-GGUF" for v in MODEL_PRESETS.values())
+    assert any(v["model_source"] == "LatitudeGames/Muse-12B-GGUF" for v in MODEL_PRESETS.values())
+    nb_text = Path("launcher.ipynb").read_text(encoding="utf-8")
+    assert "LatitudeGames/Harbinger-24B-GGUF" in nb_text
+    assert "LatitudeGames/Muse-12B-GGUF" in nb_text
