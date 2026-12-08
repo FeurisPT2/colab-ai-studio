@@ -91,3 +91,43 @@ def test_model_presets_catalog_and_notebook_dropdown():
     exec(cell1 + '\nMODEL_PRESET = "[Image] Animagine XL 4.0 (Anime sắc nét SDXL)"\nif MODEL_PRESET in PRESET_CATALOG:\n    _p = PRESET_CATALOG[MODEL_PRESET]\n    MODE, MODEL_SOURCE, MODEL_FILE, MODEL_FAMILY = _p["mode"], _p["model_source"], _p["model_file"], _p["model_family"]\n', ns_img)
     assert ns_img["MODE"] == "image"
     assert ns_img["MODEL_FAMILY"] == "sdxl"
+
+
+def test_model_mod_atomicchat_and_kobold_override():
+    from app.presets import MODEL_MODS, NO_MOD_LABEL, resolve_preset
+
+    assert any(k.startswith("[AtomicChat]") for k in MODEL_MODS)
+    assert any(k.startswith("[Kobold]") for k in MODEL_MODS)
+
+    ac_key = "[AtomicChat] Inkling-2-Mini Uncensored (AD-IQ4_XS - Nhanh, vừa T4)"
+    kb_key = "[Kobold] LLaMA2-13B Tiefighter (KoboldAI Q4_K_M - RP/Story)"
+    assert ac_key in MODEL_MODS
+    assert kb_key in MODEL_MODS
+
+    resolved_ac = resolve_preset(
+        "[Text] Qwen3 14B (Unsloth Q4_K_M - Đa năng & Thinking)",
+        {"mode": "text", "model_source": "x", "model_file": "y", "model_family": "auto"},
+        mod_name=ac_key,
+    )
+    assert resolved_ac["model_source"] == "AtomicChat/Inkling-2-Mini-Uncensored-GGUF"
+
+    nb_path = Path("launcher.ipynb")
+    data = json.loads(nb_path.read_text(encoding="utf-8"))
+    cell1 = "".join(data["cells"][1]["source"])
+    cell4 = "".join(data["cells"][4]["source"])
+    assert "MODEL_MOD" in cell1
+    assert "MODEL_MOD_CATALOG" in cell1
+    assert NO_MOD_LABEL in cell1
+    assert "/docs" in cell4
+
+    ns = {}
+    exec(
+        cell1
+        + f'\nMODEL_MOD = {json.dumps(kb_key, ensure_ascii=False)}\n'
+        + 'if MODEL_MOD in MODEL_MOD_CATALOG:\n'
+        + '    _m = MODEL_MOD_CATALOG[MODEL_MOD]\n'
+        + '    MODE, MODEL_SOURCE, MODEL_FILE, MODEL_FAMILY = _m["mode"], _m["model_source"], _m["model_file"], _m["model_family"]\n',
+        ns,
+    )
+    assert ns["MODE"] == "text"
+    assert ns["MODEL_SOURCE"] == "KoboldAI/LLaMA2-13B-Tiefighter-GGUF"

@@ -14,11 +14,15 @@ Notebook triển khai AI cá nhân trên Google Colab (T4/L4/A100), Kaggle, Ligh
   - Chia sẻ weights cho **Txt2Img**, **Img2Img**, **Inpaint** (vẽ mask trực tiếp trên canvas).
   - Chỉnh trọng số từng LoRA ngay trên WebUI; hỗ trợ hàng đợi GPU, hủy giữa chừng, nhúng metadata PNG, và OpenAI `/v1/images/generations` (kèm link `/media/...` ký HMAC-SHA256).
 
-## Danh sách Preset chọn sẵn trong Notebook (`MODEL_PRESET`)
-- **Text Gen (GGUF Q4_K_M):** `Qwen3 14B`, `Qwen3 8B`, `Gemma 3 12B IT`, `DeepSeek-R1 Distill Qwen 14B`, `Qwen2.5 Coder 14B`, `Llama 3.1 8B Instruct`
-- **Roleplay (GGUF Q4_K_M):** `MN-12B Mag-Mell R1`, `NemoMix Unleashed 12B`, `Rocinante 12B v1.1`, `Wayfarer 12B`, `Llama 3 8B Stheno v3.2`
-- **Tạo ảnh (Flux / SDXL / SD1.5):** `FLUX.1 Schnell`, `FLUX.1 Dev` (NF4), `RealVisXL V5.0`, `Animagine XL 4.0`, `SDXL Base 1.0`, `SDXL Turbo`, `DreamShaper 8`, `Stable Diffusion v1.5`
-- **Custom:** Chọn `Custom (Tự nhập bên dưới)` để tự điền bất kỳ repo Hugging Face hoặc link `.gguf` / `.safetensors` / Civitai nào.
+## Danh sách Preset & Model MOD chọn sẵn trong Notebook
+- **Model MOD (`MODEL_MOD` — ghi đè `MODEL_PRESET` khi chọn):**
+  - **AtomicChat (7):** `Inkling-2-Mini Uncensored`, `Inkling-2-Mini`, `LFM2.5-24B-A2B Uncensored MoE`, `Qwen4-35B-A3B Uncensored MoE`, `MiniCPM-V-4.7-35B-A3B Uncensored`, `LFM3-1.7B Uncensored`, `Ternary-Bonsai-2.5-27B Uncensored`
+  - **Kobold / KoboldAI (8):** `LLaMA2-13B Tiefighter`, `LLaMA2-13B Psyfighter2`, `Mistral-7B Holodeck v1`, `Mistral-7B Erebus v3`, `LLaMA2-13B Erebus v3`, `MythoMax L2 13B`, `Fimbulvetr 11B v2`, `Kunoichi DPO v2 7B`
+- **Text Gen (`MODEL_PRESET` — GGUF Q4_K_M):** `Qwen3 14B`, `Qwen3 8B`, `Gemma 3 12B IT`, `DeepSeek-R1 Distill Qwen 14B`, `Qwen2.5 Coder 14B`, `Llama 3.1 8B Instruct`
+- **Roleplay (`MODEL_PRESET` — GGUF Q4_K_M):** `MN-12B Mag-Mell R1`, `NemoMix Unleashed 12B`, `Rocinante 12B v1.1`, `Wayfarer 12B`, `Llama 3 8B Stheno v3.2`
+- **Tạo ảnh (`MODEL_PRESET` — Flux / SDXL / SD1.5):** `FLUX.1 Schnell`, `FLUX.1 Dev` (NF4), `RealVisXL V5.0`, `Animagine XL 4.0`, `SDXL Base 1.0`, `SDXL Turbo`, `DreamShaper 8`, `Stable Diffusion v1.5`
+- **Custom:** Chọn `Custom (Tự nhập bên dưới)` ở `MODEL_PRESET` và `None` ở `MODEL_MOD` để tự nhập bất kỳ repo HF hoặc link `.gguf` / `.safetensors` / Civitai nào.
+- **OpenAI API & OpenAPI Docs:** Cell 4 xuất sẵn cả `Base URL (/v1)` cho Unsloth/OpenAI client lẫn trang tài liệu tương tác `OpenAPI Swagger Docs (/docs)`.
 
 ## Cách sử dụng trên Google Colab / Cloud GPU
 1. Đưa repo này lên GitHub (hoặc mở trực tiếp trong workspace).

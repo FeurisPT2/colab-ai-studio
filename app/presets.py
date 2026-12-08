@@ -135,9 +135,114 @@ MODEL_PRESETS: dict[str, ModelPreset] = {
 }
 
 
-def resolve_preset(preset_name: str, fallback: dict[str, str]) -> dict[str, str]:
-    """Return preset fields when selected, or fallback custom values."""
+def resolve_preset(
+    preset_name: str,
+    fallback: dict[str, str],
+    mod_name: str = "",
+) -> dict[str, str]:
+    """Return MODEL_MOD if chosen, else MODEL_PRESET, else fallback custom values."""
+    mod = MODEL_MODS.get(mod_name)
+    if mod is not None:
+        return dict(mod)
     preset = MODEL_PRESETS.get(preset_name)
     if preset is not None:
         return dict(preset)
     return dict(fallback)
+
+
+NO_MOD_LABEL = "None (Dùng MODEL_PRESET bên trên)"
+
+MODEL_MODS: dict[str, ModelPreset] = {
+    # --- AtomicChat (Uncensored, AD dynamic quant, MoE, VLM) ---
+    "[AtomicChat] Inkling-2-Mini Uncensored (AD-IQ4_XS - Nhanh, vừa T4)": {
+        "mode": "text",
+        "model_source": "AtomicChat/Inkling-2-Mini-Uncensored-GGUF",
+        "model_file": "Inkling-2-Mini-Uncensored-AD-IQ4_XS.gguf",
+        "model_family": "auto",
+    },
+    "[AtomicChat] Inkling-2-Mini (Q4_K_M - Đa năng)": {
+        "mode": "text",
+        "model_source": "AtomicChat/Inkling-2-Mini-GGUF",
+        "model_file": "Inkling-2-Mini-Q4_K_M.gguf",
+        "model_family": "auto",
+    },
+    "[AtomicChat] LFM2.5-24B-A2B Uncensored MoE (AD-IQ4_XS - MoE gọn)": {
+        "mode": "text",
+        "model_source": "AtomicChat/LFM2.5-24B-A2B-Uncensored-GGUF",
+        "model_file": "LFM2.5-24B-A2B-Uncensored-AD-IQ4_XS.gguf",
+        "model_family": "auto",
+    },
+    "[AtomicChat] Qwen4-35B-A3B Uncensored MoE (AD-Q4_K_M - L4/A100)": {
+        "mode": "text",
+        "model_source": "AtomicChat/Qwen4-35B-A3B-Uncensored-GGUF",
+        "model_file": "recompute-20261205/gguf/Qwen4-35B-A3B-Uncensored-AD-Q4_K_M.gguf",
+        "model_family": "auto",
+    },
+    "[AtomicChat] MiniCPM-V-4.7-35B-A3B Uncensored (VLM MoE)": {
+        "mode": "text",
+        "model_source": "AtomicChat/MiniCPM-V-4.7-35B-A3B-Uncensored-GGUF",
+        "model_file": "MiniCPM-V-4.7-35B-A3B-Uncensored-AD-Q4_K-IQ4_XS.gguf",
+        "model_family": "auto",
+    },
+    "[AtomicChat] LFM3-1.7B Uncensored (Siêu nhẹ & nhanh)": {
+        "mode": "text",
+        "model_source": "AtomicChat/LFM3-1.7B-Uncensored-GGUF",
+        "model_file": "LFM3-1.7B-Uncensored-AD-Q4_K_M.gguf",
+        "model_family": "auto",
+    },
+    "[AtomicChat] Ternary-Bonsai-2.5-27B Uncensored (PTQ1_0 - 1-bit)": {
+        "mode": "text",
+        "model_source": "AtomicChat/Ternary-Bonsai-2.5-27B-Uncensored-GGUF",
+        "model_file": "Ternary-Bonsai-2.5-27B-Uncensored-PTQ1_0.gguf",
+        "model_family": "auto",
+    },
+    # --- Kobold / KoboldAI (Roleplay, Fiction, Uncensored) ---
+    "[Kobold] LLaMA2-13B Tiefighter (KoboldAI Q4_K_M - RP/Story)": {
+        "mode": "text",
+        "model_source": "KoboldAI/LLaMA2-13B-Tiefighter-GGUF",
+        "model_file": "LLaMA2-13B-Tiefighter.Q4_K_M.gguf",
+        "model_family": "auto",
+    },
+    "[Kobold] LLaMA2-13B Psyfighter2 (KoboldAI Q4_K_M - Sáng tạo)": {
+        "mode": "text",
+        "model_source": "KoboldAI/LLaMA2-13B-Psyfighter2-GGUF",
+        "model_file": "LLaMA2-13B-Psyfighter2.Q4_K_M.gguf",
+        "model_family": "auto",
+    },
+    "[Kobold] Mistral-7B Holodeck v1 (KoboldAI Q4_K_M - Nhẹ, nhanh)": {
+        "mode": "text",
+        "model_source": "KoboldAI/Mistral-7B-Holodeck-1-GGUF",
+        "model_file": "mistral7b-holodeck-v1.Q4_K_M.gguf",
+        "model_family": "auto",
+    },
+    "[Kobold] Mistral-7B Erebus v3 (KoboldAI Q4_K_M - Uncensored RP)": {
+        "mode": "text",
+        "model_source": "KoboldAI/Mistral-7B-Erebus-v3-GGUF",
+        "model_file": "mistral7b-erebus-v3.Q4_K_M.gguf",
+        "model_family": "auto",
+    },
+    "[Kobold] LLaMA2-13B Erebus v3 (KoboldAI Q4_K_M - Uncensored Story)": {
+        "mode": "text",
+        "model_source": "KoboldAI/LLaMA2-13B-Erebus-v3-GGUF",
+        "model_file": "llama2-13b-erebus-v3.Q4_K_M.gguf",
+        "model_family": "auto",
+    },
+    "[Kobold] MythoMax L2 13B (Q4_K_M - Kinh điển KoboldCpp)": {
+        "mode": "text",
+        "model_source": "TheBloke/MythoMax-L2-13B-GGUF",
+        "model_file": "mythomax-l2-13b.Q4_K_M.gguf",
+        "model_family": "auto",
+    },
+    "[Kobold] Fimbulvetr 11B v2 (Q4_K_M - Roleplay mượt)": {
+        "mode": "text",
+        "model_source": "mradermacher/Fimbulvetr-11B-v2-GGUF",
+        "model_file": "Fimbulvetr-11B-v2.Q4_K_M.gguf",
+        "model_family": "auto",
+    },
+    "[Kobold] Kunoichi DPO v2 7B (Q4_K_M - RP 7B tốc độ cao)": {
+        "mode": "text",
+        "model_source": "Lewdiculous/Kunoichi-DPO-v2-7B-GGUF-Imatrix",
+        "model_file": "Kunoichi-DPO-v2-7B-Q4_K_M-imatrix.gguf",
+        "model_family": "auto",
+    },
+}

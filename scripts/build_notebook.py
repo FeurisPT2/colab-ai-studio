@@ -10,7 +10,7 @@ ROOT_DIR = Path(__file__).resolve().parent.parent
 if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
-from app.presets import CUSTOM_PRESET_LABEL, MODEL_PRESETS
+from app.presets import CUSTOM_PRESET_LABEL, MODEL_MODS, MODEL_PRESETS, NO_MOD_LABEL
 
 
 def _lines(text: str) -> list[str]:
@@ -20,20 +20,24 @@ def _lines(text: str) -> list[str]:
 
 def _build_cell_1() -> str:
     options = [CUSTOM_PRESET_LABEL, *MODEL_PRESETS.keys()]
+    mod_options = [NO_MOD_LABEL, *MODEL_MODS.keys()]
     default_preset = next(iter(MODEL_PRESETS.keys()))
     options_json = json.dumps(options, ensure_ascii=False)
+    mod_options_json = json.dumps(mod_options, ensure_ascii=False)
     catalog_json = json.dumps(MODEL_PRESETS, indent=2, ensure_ascii=False)
+    mod_catalog_json = json.dumps(MODEL_MODS, indent=2, ensure_ascii=False)
 
-    return f'''# @title 1. Cấu hình phiên chạy (chọn nhanh Preset hoặc Custom)
+    return f'''# @title 1. Cấu hình phiên chạy (chọn nhanh Preset, Model MOD hoặc Custom)
 MODEL_PRESET = {json.dumps(default_preset, ensure_ascii=False)}  # @param {options_json}
+MODEL_MOD = {json.dumps(NO_MOD_LABEL, ensure_ascii=False)}  # @param {mod_options_json}
 
-# --- Chỉ dùng 4 dòng dưới khi chọn "{CUSTOM_PRESET_LABEL}" ---
+# --- Chỉ dùng 4 dòng dưới khi MODEL_MOD="{NO_MOD_LABEL}" và MODEL_PRESET="{CUSTOM_PRESET_LABEL}" ---
 MODE = "text"  # @param ["text", "image"]
 MODEL_SOURCE = "Qwen/Qwen2.5-14B-Instruct-GGUF"  # @param {{type:"string"}}
 MODEL_FILE = "*Q4_K_M.gguf"  # @param {{type:"string"}}
 MODEL_FAMILY = "auto"  # @param ["auto", "sd15", "sdxl", "flux"]
 
-# --- Tùy chọn VLM & LoRA (dùng chung cho cả Preset lẫn Custom) ---
+# --- Tùy chọn VLM & LoRA (dùng chung cho cả Preset, Model MOD lẫn Custom) ---
 MMPROJ_SOURCE = ""  # @param {{type:"string"}}
 LORAS = ""  # @param {{type:"string"}}
 
@@ -57,14 +61,26 @@ REPO_URL = "https://github.com/FeurisPT2/colab-ai-studio.git"  # @param {{type:"
 
 PRESET_CATALOG = {catalog_json}
 
-if MODEL_PRESET in PRESET_CATALOG:
+MODEL_MOD_CATALOG = {mod_catalog_json}
+
+if MODEL_MOD in MODEL_MOD_CATALOG:
+    _selected = MODEL_MOD_CATALOG[MODEL_MOD]
+    MODE = _selected["mode"]
+    MODEL_SOURCE = _selected["model_source"]
+    MODEL_FILE = _selected["model_file"]
+    MODEL_FAMILY = _selected["model_family"]
+    _active_label = MODEL_MOD
+elif MODEL_PRESET in PRESET_CATALOG:
     _selected = PRESET_CATALOG[MODEL_PRESET]
     MODE = _selected["mode"]
     MODEL_SOURCE = _selected["model_source"]
     MODEL_FILE = _selected["model_file"]
     MODEL_FAMILY = _selected["model_family"]
+    _active_label = MODEL_PRESET
+else:
+    _active_label = CUSTOM_PRESET_LABEL
 
-print(f"Preset: {{MODEL_PRESET}}")
+print(f"Đang chọn: {{_active_label}}")
 print(f"Đã chốt: MODE={{MODE}} | MODEL={{MODEL_SOURCE}} | FILE={{MODEL_FILE or '(repo)'}} | FAMILY={{MODEL_FAMILY}}")
 '''
 
@@ -205,11 +221,12 @@ tunnel = TunnelManager()
 public_url = tunnel.start_sync(PORT, provider=TUNNEL_PROVIDER, ngrok_token=SECRETS.get("NGROK_AUTHTOKEN", ""))
 
 print("=" * 60)
-print(f"WebUI URL (tự mở khóa): {public_url}/#key={SESSION_API_KEY}")
+print(f"WebUI URL (tự mở khóa):  {public_url}/#key={SESSION_API_KEY}")
 if MODE == "text":
-    print(f"Unsloth Base URL:        {public_url}/v1")
+    print(f"OpenAI / Unsloth URL:    {public_url}/v1")
 else:
-    print(f"OpenAI Images Base URL:  {public_url}/v1")
+    print(f"OpenAI Images API URL:   {public_url}/v1")
+print(f"OpenAPI Swagger Docs:    {public_url}/docs")
 print(f"API Key:                 {SESSION_API_KEY}")
 print("=" * 60)
 print("Hướng dẫn Unsloth: Settings -> Connections -> Add Connection (llama.cpp / OpenAI)")
