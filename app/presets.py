@@ -16,6 +16,12 @@ CUSTOM_PRESET_LABEL = "Custom (Tự nhập bên dưới)"
 
 MODEL_PRESETS: dict[str, ModelPreset] = {
     # --- Text Gen (General, Coding, Reasoning, Vietnamese) ---
+    "[Text] Gemma 4 26B-A4B IT (Unsloth UD-Q4_K_M - MoE đa năng)": {
+        "mode": "text",
+        "model_source": "unsloth/gemma-4-26B-A4B-it-GGUF",
+        "model_file": "gemma-4-26B-A4B-it-UD-Q4_K_M.gguf",
+        "model_family": "auto",
+    },
     "[Text] Qwen3 14B (Unsloth Q4_K_M - Đa năng & Thinking)": {
         "mode": "text",
         "model_source": "unsloth/Qwen3-14B-GGUF",
@@ -153,6 +159,13 @@ def resolve_preset(
 NO_MOD_LABEL = "None (Dùng MODEL_PRESET bên trên)"
 
 MODEL_MODS: dict[str, ModelPreset] = {
+    # --- HauhauCS / Uncensored Gemma 4 ---
+    "[HauhauCS] Gemma 4 E4B Uncensored Aggressive (Q4_K_M - Nhẹ, vừa T4)": {
+        "mode": "text",
+        "model_source": "HauhauCS/Gemma-4-E4B-Uncensored-HauhauCS-Aggressive",
+        "model_file": "Gemma-4-E4B-Uncensored-HauhauCS-Aggressive-Q4_K_M.gguf",
+        "model_family": "auto",
+    },
     # --- AtomicChat (Uncensored, AD dynamic quant, MoE, VLM) ---
     "[AtomicChat] Inkling-2-Mini Uncensored (AD-IQ4_XS - Nhanh, vừa T4)": {
         "mode": "text",

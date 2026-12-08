@@ -131,3 +131,17 @@ def test_model_mod_atomicchat_and_kobold_override():
     )
     assert ns["MODE"] == "text"
     assert ns["MODEL_SOURCE"] == "KoboldAI/LLaMA2-13B-Tiefighter-GGUF"
+
+
+def test_gemma4_presets_present_in_catalog_and_notebook():
+    from app.presets import MODEL_MODS, MODEL_PRESETS
+
+    assert any(v["model_source"] == "unsloth/gemma-4-26B-A4B-it-GGUF" for v in MODEL_PRESETS.values())
+    assert any(
+        v["model_source"] == "HauhauCS/Gemma-4-E4B-Uncensored-HauhauCS-Aggressive"
+        for v in MODEL_MODS.values()
+    )
+
+    nb_text = Path("launcher.ipynb").read_text(encoding="utf-8")
+    assert "unsloth/gemma-4-26B-A4B-it-GGUF" in nb_text
+    assert "HauhauCS/Gemma-4-E4B-Uncensored-HauhauCS-Aggressive" in nb_text
